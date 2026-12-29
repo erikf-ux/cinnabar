@@ -214,7 +214,7 @@ fn legacy_remainders_merge_on_either_side_of_a_cursor_gesture() {
 }
 
 #[test]
-fn two_stacks_with_the_same_settled_legacy_id_cannot_merge() {
+fn two_stacks_with_the_same_settled_legacy_id_merge() {
     let mut ledger = known_ledger(&[(2, digested(stack(6, 100, 5)))]);
     let request = ledger.begin_world_drop(2, Some(1)).unwrap();
     let request_legacy = drop_legacy_id(&ledger, request);
@@ -229,12 +229,14 @@ fn two_stacks_with_the_same_settled_legacy_id_cannot_merge() {
         storage_item: NetworkItemStack::empty(),
     }));
     open_personal(&mut ledger);
-    assert_eq!(
-        ledger.begin_place_count(2, 1),
-        Err(InventoryGestureError::InvalidRequest)
-    );
-    assert_eq!(ledger.displayed_stack(2).unwrap().count, 4);
-    assert_eq!(ledger.cursor_stack().unwrap().count, 2);
+    ledger.begin_place_count(2, 1).unwrap();
+    assert!(matches!(
+        ledger.newest_action(),
+        Some(StackRequestAction::Place { source, destination, .. })
+            if [source, destination].iter().all(|slot| slot.stack_network_id == request_legacy)
+    ));
+    assert_eq!(ledger.displayed_stack(2).unwrap().count, 5);
+    assert_eq!(ledger.cursor_stack().unwrap().count, 1);
 }
 
 #[test]

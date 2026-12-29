@@ -170,3 +170,83 @@ fn press_time_placement_rebalances_when_the_drag_reaches_a_second_cell() {
     assert_eq!(ledger.displayed_stack(10).unwrap().count, 5);
     assert!(ledger.cursor_stack().is_none());
 }
+
+/// `held` as a block item whose block faces another way.
+fn facing(block_runtime_id: i32, held: NetworkItemStack) -> NetworkItemStack {
+    NetworkItemStack {
+        block_runtime_id,
+        ..held
+    }
+}
+
+/// Stacks of one block merge whichever way their blocks face, so a drag tops them up as a click
+/// does.
+#[test]
+fn live_split_tops_up_the_same_block_facing_another_way() {
+    let mut ledger = personal_ledger(&[(9, facing(11, stack(11, 50)))]);
+    set_cursor(&mut ledger, facing(12, stack(60, 10)));
+    let mut drag = None;
+    for (slots, shares) in [
+        (&[9, 10][..], &[55, 5][..]),
+        (&[9, 10, 11][..], &[53, 3, 3][..]),
+    ] {
+        ledger
+            .advance_distribute(&mut drag, &targets(slots), DistributeMode::Even)
+            .unwrap();
+        for (slot, share) in slots.iter().zip(shares) {
+            assert_eq!(ledger.displayed_stack(*slot).unwrap().count, *share);
+        }
+    }
+    assert_eq!(ledger.cursor_stack().unwrap().count, 1);
+}
+
+#[test]
+fn press_time_merge_across_block_states_rebalances_like_any_placement() {
+    let mut ledger = personal_ledger(&[(9, facing(11, stack(11, 50)))]);
+    set_cursor(&mut ledger, facing(12, stack(60, 10)));
+    let template = ledger.cursor_stack().unwrap().clone();
+    let before = ledger.displayed_stack(9).unwrap().clone();
+    ledger.begin_click(9).unwrap();
+    assert_eq!(ledger.displayed_stack(9).unwrap().count, 60);
+    let mut drag = ledger.distribution_after_place(
+        &template,
+        InventoryTarget::Player(9),
+        Some(&before),
+        DistributeMode::Even,
+    );
+    ledger
+        .advance_distribute(&mut drag, &targets(&[9, 10]), DistributeMode::Even)
+        .unwrap();
+    assert_eq!(ledger.displayed_stack(9).unwrap().count, 55);
+    assert_eq!(ledger.displayed_stack(10).unwrap().count, 5);
+}
+
+/// A slot the stack cannot enter is passed over, whether the drag meets it second or later.
+#[test]
+fn a_drag_passes_over_a_filled_second_cell() {
+    let mut other = stack(21, 3);
+    other.metadata = 1;
+    for filled in [other, stack(22, 64)] {
+        let mut ledger = personal_ledger(&[(10, filled.clone())]);
+        set_cursor(&mut ledger, stack(60, 10));
+        let template = ledger.cursor_stack().unwrap().clone();
+        ledger.begin_click(9).unwrap();
+        let mut drag = ledger.distribution_after_place(
+            &template,
+            InventoryTarget::Player(9),
+            None,
+            DistributeMode::Even,
+        );
+        assert_eq!(
+            ledger.advance_distribute(&mut drag, &targets(&[9, 10]), DistributeMode::Even),
+            Ok(None)
+        );
+        assert_eq!(ledger.displayed_stack(9).unwrap().count, 10);
+        ledger
+            .advance_distribute(&mut drag, &targets(&[9, 10, 11]), DistributeMode::Even)
+            .unwrap();
+        assert_eq!(ledger.displayed_stack(9).unwrap().count, 5);
+        assert_eq!(ledger.displayed_stack(10), Some(&filled));
+        assert_eq!(ledger.displayed_stack(11).unwrap().count, 5);
+    }
+}
