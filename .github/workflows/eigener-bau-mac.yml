@@ -34,8 +34,32 @@ env:
   CGO_LDFLAGS: -O2 -g -arch x86_64
 
 jobs:
+  # Homebrew has no ready-made librsvg for Intel Macs, and compiling it takes longer than the game.
+  icons:
+    name: Icons
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Render the icon sizes build-app.sh uses
+        env:
+          CARGO_BUILD_TARGET: ""
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes librsvg2-bin
+          bash packaging/icons/render.sh "$RUNNER_TEMP/icons" 16 32 64 128 256 512 1024
+      - uses: actions/upload-artifact@v7
+        with:
+          name: icons
+          path: ${{ runner.temp }}/icons/*.png
+          if-no-files-found: error
+          retention-days: 1
+
   intel:
     name: macOS Intel (${{ matrix.runner }})
+    needs: icons
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 240
     strategy:
@@ -54,8 +78,22 @@ jobs:
         with:
           go-version: 'stable'
           cache: false
-      - name: Install icon renderer
-        run: brew install librsvg
+      - uses: actions/download-artifact@v7
+        with:
+          name: icons
+          path: ${{ runner.temp }}/icons
+      - name: Hand the rendered icons to the packaging script
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          cat > "$RUNNER_TEMP/bin/rsvg-convert" <<SHIM
+          #!/bin/bash
+          # render.sh calls: rsvg-convert -w SIZE -h SIZE icon.svg -o OUT
+          exec cp "$RUNNER_TEMP/icons/icon-\$2.png" "\$7"
+          SHIM
+          chmod +x "$RUNNER_TEMP/bin/rsvg-convert"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/rsvg-convert" -w 32 -h 32 icon.svg -o "$RUNNER_TEMP/probe.png"
+          file "$RUNNER_TEMP/probe.png" | grep "32 x 32"
       - name: Build the binaries
         run: |
           bin="$PWD/target/$CARGO_BUILD_TARGET/release"
