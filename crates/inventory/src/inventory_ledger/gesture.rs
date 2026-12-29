@@ -280,41 +280,36 @@ impl PlayerInventoryLedger {
                     equipment_limit.filter(|limit| *limit < stack.stack.count),
                 )?,
                 (Some(inventory), Some(cursor)) => {
-                    match self.occupied_stack_relation(cursor, inventory) {
-                        OccupiedStackRelation::Compatible { capacity } => {
-                            let capacity = limit(capacity);
-                            let amount = cursor
-                                .stack
-                                .count
-                                .min(capacity.saturating_sub(inventory.stack.count));
-                            counted_merge(
-                                StackRequestActionKind::Place,
-                                Cell::Cursor,
-                                target,
-                                &cursor.stack,
-                                &inventory.stack,
-                                storage_identity,
-                                amount,
-                                capacity,
-                            )?
-                        }
-                        OccupiedStackRelation::Incompatible
-                            if equipment_limit.is_none_or(|limit| cursor.stack.count <= limit) =>
-                        {
-                            swap(
-                                Cell::Cursor,
-                                target,
-                                &cursor.stack,
-                                &inventory.stack,
-                                storage_identity,
-                            )?
-                        }
-                        OccupiedStackRelation::Incompatible => {
-                            return Err(super::validation::placement_refused(target));
-                        }
+                    // Vanilla's place-all: what fits merges, and a full or different stack swaps.
+                    let capacity = match self.occupied_stack_relation(cursor, inventory) {
+                        OccupiedStackRelation::Compatible { capacity } => limit(capacity),
+                        OccupiedStackRelation::Incompatible => 0,
                         OccupiedStackRelation::Unsupported => {
                             return Err(InventoryGestureError::InvalidRequest);
                         }
+                    };
+                    let room = capacity.saturating_sub(inventory.stack.count);
+                    if room > 0 {
+                        counted_merge(
+                            StackRequestActionKind::Place,
+                            Cell::Cursor,
+                            target,
+                            &cursor.stack,
+                            &inventory.stack,
+                            storage_identity,
+                            cursor.stack.count.min(room),
+                            capacity,
+                        )?
+                    } else if equipment_limit.is_none_or(|limit| cursor.stack.count <= limit) {
+                        swap(
+                            Cell::Cursor,
+                            target,
+                            &cursor.stack,
+                            &inventory.stack,
+                            storage_identity,
+                        )?
+                    } else {
+                        return Err(super::validation::placement_refused(target));
                     }
                 }
                 (None, None) => return Err(InventoryGestureError::EmptyGesture),

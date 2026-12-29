@@ -12,6 +12,7 @@ use sha2::{Digest, Sha256};
 use super::*;
 
 mod blocks;
+mod full_stacks;
 
 /// A registry entry: DataDriven when `component_based` and Legacy otherwise, with the
 /// `negotiated` stack size declared through `item_properties`.
@@ -269,7 +270,7 @@ fn explicit_occupied_counts_reject_zero_overflow_and_full_targets_atomically() {
 
     let mut full = player_ledger(Some(apple_registry()), stack(6, 60, 64), stack(6, 33, 1));
     assert_eq!(
-        full.begin_click(0),
+        full.begin_place_count(0, 1),
         Err(InventoryGestureError::InvalidRequest)
     );
     assert_eq!(full.next_request_id, -3);
@@ -289,10 +290,11 @@ fn exact_capacity_one_sixteen_and_sixty_four_rules_are_used() {
         stack(7, 60, 1),
         stack(7, 33, 1),
     );
-    assert_eq!(
-        capacity_one.begin_click(0),
-        Err(InventoryGestureError::InvalidRequest)
-    );
+    assert_eq!(capacity_one.begin_click(0), Ok(-3));
+    assert!(matches!(
+        capacity_one.newest_action(),
+        Some(StackRequestAction::Swap { .. })
+    ));
 
     for (network_id, identifier, capacity, negotiated) in [
         (8, "minecraft:bucket", 16, None),
@@ -586,9 +588,13 @@ fn capacity_only_change_rebinds_future_merges_without_invalidating_idle_cells() 
         false,
     )]));
     assert!(!ledger.resync_required());
-    assert_eq!(
-        ledger.begin_click(0),
-        Err(InventoryGestureError::InvalidRequest)
+    ledger.begin_click(0).unwrap();
+    assert!(
+        matches!(
+            ledger.newest_action(),
+            Some(StackRequestAction::Swap { .. })
+        ),
+        "sixty leave no room under the new capacity"
     );
 
     for admitted in [false, true] {
@@ -641,7 +647,7 @@ fn reused_runtime_id_follows_its_new_binding() {
         true,
     )]));
     assert_eq!(
-        ledger.begin_click(0),
+        ledger.begin_place_count(0, 1),
         Err(InventoryGestureError::InvalidRequest),
         "sixty of the old item leave no room under the new capacity"
     );

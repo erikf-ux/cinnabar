@@ -44,19 +44,21 @@ impl PlayerInventoryLedger {
     ) -> Option<DragDistribution> {
         let cell = target.cell();
         if matches!(cell, Cell::Armor(_) | Cell::Offhand)
-            || before.is_some_and(|before| !PlayerInventoryLedger::same_item(before, template))
+            || before.is_some_and(|before| !Self::same_item_any_state(before, template))
         {
             return None;
         }
         let baseline = before.map_or(0, |before| before.count);
         let held = self.view().get(cell)?;
-        let placed = held.stack.count.checked_sub(baseline).filter(|placed| {
-            *placed > 0 && PlayerInventoryLedger::same_item(&held.stack, template)
-        })?;
+        let placed = held
+            .stack
+            .count
+            .checked_sub(baseline)
+            .filter(|placed| *placed > 0 && Self::same_item_any_state(&held.stack, template))?;
         let remaining = template.count.checked_sub(placed)?;
         let cursor = self.view().get(Cell::Cursor);
         if cursor.map_or(0, |held| held.stack.count) != remaining
-            || cursor.is_some_and(|held| !PlayerInventoryLedger::same_item(&held.stack, template))
+            || cursor.is_some_and(|held| !Self::same_item_any_state(&held.stack, template))
         {
             return None;
         }
@@ -130,7 +132,7 @@ impl PlayerInventoryLedger {
         let cursor = self.named(self.view().get(Cell::Cursor).cloned())?;
         if cursor
             .as_ref()
-            .is_some_and(|held| !PlayerInventoryLedger::same_item(&held.stack, &state.template))
+            .is_some_and(|held| !Self::same_item_any_state(&held.stack, &state.template))
         {
             return Err(InventoryGestureError::InvalidRequest);
         }
@@ -139,7 +141,7 @@ impl PlayerInventoryLedger {
             let held = self.named(self.view().get(contribution.cell).cloned())?;
             if held
                 .as_ref()
-                .is_some_and(|held| !PlayerInventoryLedger::same_item(&held.stack, &state.template))
+                .is_some_and(|held| !Self::same_item_any_state(&held.stack, &state.template))
             {
                 return Err(InventoryGestureError::InvalidRequest);
             }
@@ -161,7 +163,7 @@ impl PlayerInventoryLedger {
             let held = self.view().get(cell);
             if held.is_some_and(|held| {
                 self.awaiting_identity(held)
-                    || !PlayerInventoryLedger::same_item(&held.stack, &state.template)
+                    || !Self::same_item_any_state(&held.stack, &state.template)
                     || held.stack.count >= capacity
             }) {
                 continue;
@@ -173,7 +175,12 @@ impl PlayerInventoryLedger {
             });
         }
         if state.cells.len() < 2 {
-            return Err(InventoryGestureError::InvalidRequest);
+            // A cell the stack cannot enter leaves the press-time placement as it was.
+            return if retained.is_some() {
+                Ok(None)
+            } else {
+                Err(InventoryGestureError::InvalidRequest)
+            };
         }
         let total = state
             .cells

@@ -17,9 +17,14 @@ pub(super) enum OccupiedStackRelation {
 impl PlayerInventoryLedger {
     /// Item identity excludes count and server stack IDs, retaining all item user data.
     pub(crate) fn same_item(a: &NetworkItemStack, b: &NetworkItemStack) -> bool {
+        a.block_runtime_id == b.block_runtime_id && Self::same_item_any_state(a, b)
+    }
+
+    /// [`Self::same_item`] without the block runtime ID, which only tells a block item's states,
+    /// such as facing, apart. Stacks merge across them.
+    pub(super) fn same_item_any_state(a: &NetworkItemStack, b: &NetworkItemStack) -> bool {
         a.network_id == b.network_id
             && a.metadata == b.metadata
-            && a.block_runtime_id == b.block_runtime_id
             && protocol::item_user_data_equal(&a.extra_data, &b.extra_data) == Some(true)
     }
 
@@ -114,19 +119,16 @@ impl PlayerInventoryLedger {
         self.refold();
     }
 
-    /// Checks item compatibility and the settled identities needed for a new merge.
+    /// Checks item compatibility and the settled identities needed for a new merge. Both cells may
+    /// carry one server ID, as when an answer gives it to both halves of a split: requests name
+    /// the cells.
     pub(super) fn occupied_stack_relation(
         &self,
         source: &Held,
         destination: &Held,
     ) -> OccupiedStackRelation {
-        let (source_stack, destination_stack) = (&source.stack, &destination.stack);
         if self.authority == Some(protocol::InventoryAuthority::Server)
-            && (self.stack_awaiting_identity(source_stack)
-                || self.stack_awaiting_identity(destination_stack)
-                || ((source_stack.stack_network_id > 0
-                    || protocol::is_legacy_request_id(source_stack.stack_network_id))
-                    && source_stack.stack_network_id == destination_stack.stack_network_id))
+            && (self.awaiting_identity(source) || self.awaiting_identity(destination))
         {
             return OccupiedStackRelation::Unsupported;
         }

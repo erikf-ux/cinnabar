@@ -341,6 +341,29 @@ fn holding_a_across_slots_splits_the_held_stack() {
     assert_eq!((inventory.slot(1), inventory.slot(2)), (4, 4));
 }
 
+/// Only a button that is still down spreads the stack it placed, however fast it went down.
+#[test]
+fn buttons_changing_twice_within_one_frame_split_only_while_held() {
+    for (held_after, spread) in [(true, (4, 4)), (false, (8, 0))] {
+        let mut inventory = Harness::personal(8);
+        inventory.aim(InventoryCellHit::Player(0));
+        inventory.press(GamepadButton::South);
+        inventory.aim(InventoryCellHit::Player(1));
+        if held_after {
+            inventory.pad().digital_mut().release(GamepadButton::South);
+            inventory.press(GamepadButton::South);
+        } else {
+            inventory.release(GamepadButton::South);
+            inventory.pad().digital_mut().press(GamepadButton::South);
+            inventory.release(GamepadButton::South);
+        }
+        assert_eq!((inventory.slot(1), inventory.held()), (8, 0));
+        inventory.aim(InventoryCellHit::Player(2));
+        inventory.frame();
+        assert_eq!((inventory.slot(1), inventory.slot(2)), spread);
+    }
+}
+
 #[test]
 fn a_controller_moves_stacks_in_and_out_of_a_chest() {
     let mut chest = Harness::server_window(8, protocol::WINDOW_TYPE_CONTAINER, 27);

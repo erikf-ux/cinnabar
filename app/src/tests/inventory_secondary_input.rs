@@ -49,7 +49,7 @@ use {
 const PHYSICAL_SIZE: [u32; 2] = [1280, 720];
 
 #[test]
-fn primary_merges_an_occupied_compatible_stack_up_to_capacity() {
+fn primary_merges_a_compatible_stack_up_to_capacity_and_swaps_with_a_full_one() {
     let mut player_runtime = PlayerRuntime(player_state::PlayerState::new(1));
 
     let mut runtime = personal_runtime(
@@ -91,9 +91,12 @@ fn primary_merges_an_occupied_compatible_stack_up_to_capacity() {
     full.update();
     release_and_update(&mut full, MouseButton::Left);
     let ledger = full.world().resource::<PlayerRuntime>().inventory.ledger();
-    assert_eq!(ledger.pending_state(), None);
-    assert_eq!(ledger.displayed_stack(0).map(|stack| stack.count), Some(64));
-    assert_eq!(ledger.cursor_stack().map(|stack| stack.count), Some(1));
+    assert_eq!(
+        ledger.pending_state(),
+        Some(InventoryPendingState::AwaitingTransport)
+    );
+    assert_eq!(ledger.displayed_stack(0).map(|stack| stack.count), Some(1));
+    assert_eq!(ledger.cursor_stack().map(|stack| stack.count), Some(64));
 }
 
 #[test]

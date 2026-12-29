@@ -243,13 +243,13 @@ impl UiRuntime {
             PointerAction::Click(hit) => {
                 let before = place_snapshot(player_runtime, hit);
                 let result = self.click_hit(player_runtime, hit);
-                self.seed_split(player_runtime, before, DistributeMode::Even);
+                self.seed_split(player_runtime, before, DistributeMode::Even, result.is_ok());
                 result
             }
             PointerAction::SecondaryClick(hit) => {
                 let before = place_snapshot(player_runtime, hit);
                 let result = self.secondary_click_hit(player_runtime, hit);
-                self.seed_split(player_runtime, before, DistributeMode::One);
+                self.seed_split(player_runtime, before, DistributeMode::One, result.is_ok());
                 result
             }
             PointerAction::QuickMove(hit) => self.quick_move_hit(player_runtime, hit),
@@ -290,12 +290,14 @@ impl UiRuntime {
         }
     }
 
-    /// Lets a drag that continues from a press-time placement rebalance it.
+    /// Lets a drag that continues from a press-time placement rebalance it. An `accepted` press on
+    /// an occupied cell that placed nothing there traded the stacks, which ends the drag.
     fn seed_split(
         &mut self,
         player_runtime: &player_state::PlayerState,
         before: Option<PlaceSnapshot>,
         mode: DistributeMode,
+        accepted: bool,
     ) {
         let Some(PlaceSnapshot {
             target,
@@ -305,10 +307,17 @@ impl UiRuntime {
         else {
             return;
         };
-        self.screen_state_mut().pointer.distribution = player_runtime
-            .inventory
-            .ledger()
-            .distribution_after_place(&cursor, target, stack.as_ref(), mode);
+        let distribution = player_runtime.inventory.ledger().distribution_after_place(
+            &cursor,
+            target,
+            stack.as_ref(),
+            mode,
+        );
+        let pointer = &mut self.screen_state_mut().pointer;
+        if accepted && stack.is_some() && distribution.is_none() {
+            pointer.end_drag();
+        }
+        pointer.distribution = distribution;
     }
 
     fn click_hit(

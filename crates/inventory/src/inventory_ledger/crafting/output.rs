@@ -100,11 +100,7 @@ impl PlayerInventoryLedger {
                     if self.awaiting_identity(into) {
                         return Err(InventoryGestureError::AwaitingIdentity);
                     }
-                    if !Self::same_item(&created, &into.stack)
-                        || super::super::registry::held_item_data_equal(
-                            &Held::new(&created).expect("created output is nonempty"),
-                            into,
-                        ) != Some(true)
+                    if !self.merges_into(into, &created)
                         || into.stack.count.saturating_add(u16::from(total)) > u16::from(capacity)
                     {
                         return Err(InventoryGestureError::InvalidRequest);

@@ -679,3 +679,94 @@ fn the_wheel_selects_nothing_while_a_stack_is_held() {
     runtime.scroll_bundle(&player, [-1.0]);
     assert_eq!(runtime.screen_state().bundle_cell, None);
 }
+
+/// Opens the personal inventory holding `held` apples, with `stored` more in player slot 1.
+fn holding_apples(held: u16, stored: u16) -> Option<(UiRuntime, player_state::PlayerState)> {
+    let (mut runtime, mut player) = creative_selection(Some((9000, held)))?;
+    runtime
+        .inventory_ledger_mut(&mut player)
+        .apply(&InventoryEvent::Slot(protocol::InventorySlotEvent {
+            identity: protocol::SlotIdentity {
+                container: ContainerIdentity::window(0),
+                slot: 1,
+            },
+            stack: NetworkItemStack {
+                network_id: 9000,
+                stack_network_id: 43,
+                count: stored,
+                ..NetworkItemStack::empty()
+            },
+            storage_item: None,
+        }));
+    Some((runtime, player))
+}
+
+/// Runs one frame with the pointer over player slot `slot` and these primary button edges.
+fn point(
+    runtime: &mut UiRuntime,
+    player: &mut player_state::PlayerState,
+    slot: u8,
+    [primary_pressed, primary_released]: [bool; 2],
+) {
+    let ledger = player.inventory.ledger();
+    let frame = super::super::inventory_drag::PointerFrame {
+        primary_pressed,
+        primary_released,
+        secondary_pressed: false,
+        secondary_released: false,
+        shift: false,
+        quick_move: false,
+        holding: ledger.cursor_stack().is_some(),
+        hit: Some(InventoryCellHit::Player(slot)),
+        hit_stack: ledger.displayed_stack(slot).cloned(),
+        now_millis: 0,
+    };
+    for action in runtime.screen_state_mut().pointer.step(frame) {
+        runtime.perform_pointer_action(player, action);
+    }
+}
+
+/// The counts in player slots 1 to 3 and the cursor.
+fn apple_counts(player: &player_state::PlayerState) -> [u16; 4] {
+    let ledger = player.inventory.ledger();
+    [
+        ledger.displayed_stack(1),
+        ledger.displayed_stack(2),
+        ledger.displayed_stack(3),
+        ledger.cursor_stack(),
+    ]
+    .map(|stack| stack.map_or(0, |stack| stack.count))
+}
+
+#[test]
+fn only_a_held_button_spreads_a_placed_stack() {
+    const MOVED: [bool; 2] = [false, false];
+    for (press, spread) in [
+        ([true, false], [16, 6, 6, 0]),
+        ([true, true], [28, 0, 0, 0]),
+    ] {
+        let Some((mut runtime, mut player)) = holding_apples(18, 10) else {
+            return;
+        };
+        point(&mut runtime, &mut player, 1, press);
+        assert_eq!(apple_counts(&player), [28, 0, 0, 0]);
+        for slot in [2, 3] {
+            point(&mut runtime, &mut player, slot, MOVED);
+        }
+        assert_eq!(apple_counts(&player), spread, "{press:?}");
+    }
+}
+
+/// Trading the held stack for a full one ends the gesture: dragging on spreads neither stack.
+#[test]
+fn a_press_that_trades_stacks_starts_no_split() {
+    let Some((mut runtime, mut player)) = holding_apples(20, 64) else {
+        return;
+    };
+    point(&mut runtime, &mut player, 1, [true, false]);
+    assert_eq!(apple_counts(&player), [20, 0, 0, 64]);
+    for slot in [2, 3] {
+        point(&mut runtime, &mut player, slot, [false, false]);
+    }
+    assert_eq!(apple_counts(&player), [20, 0, 0, 64]);
+}

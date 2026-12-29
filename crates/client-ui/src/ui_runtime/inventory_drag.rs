@@ -35,7 +35,8 @@ pub enum PointerAction {
     },
 }
 
-/// One frame of button edges plus the cell under the pointer.
+/// One frame of button edges plus the cell under the pointer. A button both pressed and released
+/// was let go after that press.
 #[derive(Debug, Clone)]
 pub struct PointerFrame {
     pub primary_pressed: bool,
@@ -87,6 +88,11 @@ impl InventoryPointer {
     /// Whether a held press may still spread its stack over more cells.
     pub fn is_dragging(&self) -> bool {
         self.drag.is_some()
+    }
+
+    /// Keeps the rest of the held press from spreading any stack.
+    pub(super) fn end_drag(&mut self) {
+        self.drag = None;
     }
 
     /// Advances the gesture state by one frame and returns what to dispatch.
@@ -142,7 +148,7 @@ impl InventoryPointer {
                 actions.push(PointerAction::QuickMove(hit));
                 return actions;
             }
-            if frame.holding && draggable(hit) {
+            if frame.holding && !frame.secondary_released && draggable(hit) {
                 self.distribution = None;
                 self.drag = Some(Drag {
                     secondary: true,
@@ -193,8 +199,9 @@ impl InventoryPointer {
             // chest transfer gesture above.
             actions.push(PointerAction::QuickMove(hit));
         } else {
-            // Vanilla places on the press; visiting a second cell turns it into a live split.
-            if frame.holding && draggable(hit) {
+            // Vanilla places on the press; visiting a second cell while the button stays down
+            // turns it into a live split.
+            if frame.holding && !frame.primary_released && draggable(hit) {
                 self.distribution = None;
                 self.drag = Some(Drag {
                     secondary: false,
@@ -252,6 +259,32 @@ mod tests {
                 ..frame(Some(A), 10)
             };
             assert!(pointer.step(release).is_empty());
+        }
+    }
+
+    /// A touchpad tap can lift the button in the frame it went down. Nothing is held afterwards,
+    /// so moving on must not spread the stack.
+    #[test]
+    fn a_press_released_in_its_own_frame_starts_no_drag() {
+        for secondary in [false, true] {
+            let mut pointer = InventoryPointer::default();
+            let tap = PointerFrame {
+                primary_pressed: !secondary,
+                primary_released: !secondary,
+                secondary_pressed: secondary,
+                secondary_released: secondary,
+                ..frame(Some(A), 0)
+            };
+            assert_eq!(
+                pointer.step(tap),
+                vec![if secondary {
+                    PointerAction::SecondaryClick(A)
+                } else {
+                    PointerAction::Click(A)
+                }]
+            );
+            assert!(!pointer.is_dragging());
+            assert!(pointer.step(frame(Some(B), 5)).is_empty());
         }
     }
 

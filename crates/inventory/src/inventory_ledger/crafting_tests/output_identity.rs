@@ -109,6 +109,59 @@ fn station_crafting_preserves_high_bit_block_output_identities() {
     assert_output(&ledger, &recipe);
 }
 
+/// Stacks of one block merge whichever way their blocks face, so crafted blocks join a held or
+/// stored stack whose block state differs from the recipe's.
+#[test]
+fn crafted_blocks_join_a_stack_facing_another_way() {
+    let recipe = recipe();
+    let stored = NetworkItemStack {
+        block_runtime_id: 5,
+        ..stack(PLANKS, 200, 10)
+    };
+    let target = InventoryTarget::Player(3);
+    for sink in [
+        CraftSink::Cursor,
+        CraftSink::Player(3),
+        CraftSink::Inventory,
+    ] {
+        let mut ledger = ledger(WORKBENCH_WINDOW_TYPE);
+        if sink == CraftSink::Cursor {
+            ledger.apply(&cursor_content(stored.clone()));
+        } else {
+            ledger.apply(&InventoryEvent::Slot(InventorySlotEvent {
+                identity: SlotIdentity {
+                    container: ContainerIdentity::window(0),
+                    slot: 3,
+                },
+                stack: stored.clone(),
+                storage_item: None,
+            }));
+        }
+        let slot = ledger.crafting_grid().slots().next().unwrap();
+        ledger.apply(&craft_slot(u16::from(slot), stack(LOG, 101, 1)));
+        ledger.begin_craft_into(&recipe, 1, sink).unwrap();
+        let merged = match sink {
+            CraftSink::Cursor => ledger.cursor_stack(),
+            _ => ledger.target_stack(target),
+        };
+        assert_eq!(merged.unwrap().count, 14, "{sink:?}");
+        assert!(ledger.pending_batch().unwrap().is_some());
+    }
+
+    // The recipe book fills the same stack before an empty slot.
+    let mut slots = vec![NetworkItemStack::default(); PLAYER_INVENTORY_SLOT_COUNT];
+    slots[3] = stored;
+    slots[12] = stack(LOG, 101, 1);
+    let mut ledger = ledger(PERSONAL_INVENTORY_WINDOW_TYPE);
+    ledger.apply(&InventoryEvent::Content(InventoryContentEvent {
+        container: ContainerIdentity::window(0),
+        slots: slots.into(),
+        storage_item: NetworkItemStack::default(),
+    }));
+    ledger.begin_auto_craft(&recipe, false).unwrap();
+    assert_eq!(ledger.target_stack(target).unwrap().count, 14);
+}
+
 /// Admits a plain shield result with the runtime timestamp the server serialized.
 fn shield_recipe(tick: i64) -> protocol::RecipeHandle {
     let mut user_data = vec![0; 10];
