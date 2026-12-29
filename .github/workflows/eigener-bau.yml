@@ -1,0 +1,218 @@
+name: Eigener Bau
+
+# Builds this fork's installers and keeps them as run artifacts for 30 days. It publishes nothing,
+# uses no secrets and can only read the repository. Signing and update keys are absent, so systems
+# warn about an unknown publisher and the client never updates itself.
+on:
+  push:
+    branches: [stapel-fix-bauen]
+  workflow_dispatch:
+
+concurrency:
+  group: eigener-bau-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_TERM_COLOR: always
+  # As `make play` builds: release speed with parallel codegen. Official releases add thin LTO.
+  CARGO_PROFILE_RELEASE_LTO: "false"
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+  CARGO_PROFILE_RELEASE_DEBUG: "false"
+
+jobs:
+  windows:
+    name: Windows
+    runs-on: windows-2025
+    timeout-minutes: 240
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - uses: actions/setup-go@v6
+        with:
+          go-version: 'stable'
+          cache: false
+      - name: Install WiX, ImageMagick and make
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          & "$env:USERPROFILE\.dotnet\tools\wix.exe" extension add -g WixToolset.BootstrapperApplications.wixext/5.0.2
+          choco install imagemagick --no-progress -y
+          if (-not (Get-Command make -ErrorAction SilentlyContinue)) { choco install make --no-progress -y }
+          $magick = Get-ChildItem "$env:ProgramFiles\ImageMagick*" -Directory | Select-Object -First 1
+          if (-not $magick) { throw "ImageMagick install directory not found" }
+          Add-Content $env:GITHUB_PATH $magick.FullName
+          Add-Content $env:GITHUB_PATH "$env:USERPROFILE\.dotnet\tools"
+          Add-Content $env:GITHUB_PATH "$env:ProgramData\chocolatey\bin"
+      - name: Build the binaries
+        run: make package-binaries
+      - name: Package
+        run: pwsh -NoProfile -File packaging/windows/build-installer.ps1
+      - name: Unpack the installer without installing
+        shell: pwsh
+        run: |
+          $dist = ".local/dist/windows-release"
+          $msi = (Get-Item "$dist/Cinnabar-*-x64.msi").FullName
+          $setup = (Get-Item "$dist/Cinnabar-*-x64-setup.exe").FullName
+          ./packaging/windows/extract-msi.ps1 -Msi $msi -Out "$env:RUNNER_TEMP/msi-image"
+          ./packaging/windows/check-setup.ps1 -Setup $setup -Msi $msi -Out "$env:RUNNER_TEMP/setup-image"
+          Get-FileHash -Algorithm SHA256 $setup | Format-List
+      - name: Check its contents and that the client starts
+        run: |
+          image="$(cygpath -u "$RUNNER_TEMP")/msi-image"
+          bash packaging/check-payload.sh windows "$image"
+          "$(find "$image" -name cinnabar.exe)" --update-build-info | cat
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Cinnabar-Stapelfix-Windows
+          path: .local/dist/windows-release/Cinnabar-*-x64-setup.exe
+          if-no-files-found: error
+          retention-days: 30
+
+  macos:
+    name: macOS ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: Apple-Chip, runner: macos-15 }
+          - { arch: Intel, runner: macos-15-intel }
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - uses: actions/setup-go@v6
+        with:
+          go-version: 'stable'
+          cache: false
+      - name: Install icon renderer
+        run: brew install librsvg
+      - name: Build, package and sign ad hoc
+        run: make package-macos
+      - name: Check the disk image
+        run: |
+          image="$(ls .local/dist/macos-release/Cinnabar-*.dmg)"
+          mount="$RUNNER_TEMP/dmg"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$image"
+          status=0
+          bash packaging/check-payload.sh macos "$mount" || status=$?
+          "$mount/Cinnabar.app/Contents/MacOS/cinnabar" --update-build-info || status=$?
+          hdiutil detach "$mount"
+          shasum -a 256 "$image"
+          exit "$status"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Cinnabar-Stapelfix-macOS-${{ matrix.arch }}
+          path: .local/dist/macos-release/Cinnabar-*.dmg
+          if-no-files-found: error
+          retention-days: 30
+
+  linux:
+    name: Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      APPIMAGE_EXTRACT_AND_RUN: 1
+      CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: "off"
+      APPIMAGETOOL_URL: https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+      APPIMAGETOOL_SHA256: ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+      APPIMAGE_RUNTIME_URL: https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+      APPIMAGE_RUNTIME_SHA256: 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - uses: actions/setup-go@v6
+        with:
+          go-version: 'stable'
+          cache: false
+      - name: Install build and packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libwayland-dev libxkbcommon-dev libasound2-dev libudev-dev librsvg2-bin
+          fetch() {
+            curl --fail --location --silent --show-error --output "$1" "$2"
+            echo "$3  $1" | sha256sum --check --strict
+          }
+          fetch "$RUNNER_TEMP/appimagetool" "$APPIMAGETOOL_URL" "$APPIMAGETOOL_SHA256"
+          fetch "$RUNNER_TEMP/appimage-runtime" "$APPIMAGE_RUNTIME_URL" "$APPIMAGE_RUNTIME_SHA256"
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          echo "APPIMAGETOOL=$RUNNER_TEMP/appimagetool" >> "$GITHUB_ENV"
+          echo "APPIMAGE_RUNTIME=$RUNNER_TEMP/appimage-runtime" >> "$GITHUB_ENV"
+      - name: Build and package
+        run: make package-linux
+      - name: Check the AppImage
+        run: |
+          image="$(ls "$PWD"/.local/dist/linux-release/Cinnabar-*.AppImage)"
+          (cd "$RUNNER_TEMP" && "$image" --appimage-extract > /dev/null)
+          bash packaging/check-payload.sh linux "$RUNNER_TEMP/squashfs-root"
+          "$RUNNER_TEMP/squashfs-root/usr/bin/cinnabar" --update-build-info
+          sha256sum "$image"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Cinnabar-Stapelfix-Linux
+          path: .local/dist/linux-release/Cinnabar-*.AppImage
+          if-no-files-found: error
+          retention-days: 30
+
+  android:
+    name: Android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      CINNABAR_ANDROID_PROFILE: play
+      CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: "off"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: |
+          rustup toolchain install
+          rustup target add aarch64-linux-android
+      - uses: actions/setup-go@v6
+        with:
+          go-version: 'stable'
+          cache: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install the pinned Android SDK packages and cargo-ndk
+        run: |
+          pin() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' packaging/android/runtime.json "$1"; }
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            "platforms;android-$(pin target_sdk)" "build-tools;$(pin build_tools)" "ndk;$(pin ndk)" >/dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$(pin ndk)" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$(pin ndk)" >> "$GITHUB_ENV"
+          cargo install cargo-ndk --version "$(pin cargo_ndk)" --locked
+      - name: Install Android build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends librsvg2-bin cmake ninja-build gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
+      # Signed with a throwaway key, so the official app has to be uninstalled first.
+      - name: Build the APK
+        run: |
+          bash packaging/android/build-apk.sh
+          sha256sum target/android/*-arm64-v8a.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Cinnabar-Stapelfix-Android
+          path: target/android/*-arm64-v8a.apk
+          if-no-files-found: error
+          retention-days: 30
