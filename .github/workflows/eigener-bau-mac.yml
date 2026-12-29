@@ -1,0 +1,93 @@
+name: Eigener Bau Mac
+
+# Builds this fork's Intel Mac version. GitHub has too few Mac machines at times, so several kinds
+# wait in parallel and any one of them is enough. It publishes nothing, uses no secrets and can
+# only read the repository.
+on:
+  push:
+    branches: [stapel-fix-bauen-mac]
+
+concurrency:
+  group: eigener-bau-mac-${{ github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_TERM_COLOR: always
+  # As `make play` builds: release speed with parallel codegen. Official releases add thin LTO.
+  CARGO_PROFILE_RELEASE_LTO: "false"
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+  CARGO_PROFILE_RELEASE_DEBUG: "false"
+  CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: "off"
+  # The same cross-build settings as the official Intel package.
+  CARGO_BUILD_TARGET: x86_64-apple-darwin
+  GOOS: darwin
+  GOARCH: amd64
+  CGO_ENABLED: "1"
+  CC: clang
+  CXX: clang++
+  CGO_CFLAGS: -O2 -g -arch x86_64
+  CGO_CXXFLAGS: -O2 -g -arch x86_64
+  CGO_LDFLAGS: -O2 -g -arch x86_64
+
+jobs:
+  intel:
+    name: macOS Intel (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15-intel, macos-26-intel, macos-15, macos-26]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: |
+          rustup toolchain install
+          rustup target add "$CARGO_BUILD_TARGET"
+      - uses: actions/setup-go@v6
+        with:
+          go-version: 'stable'
+          cache: false
+      - name: Install icon renderer
+        run: brew install librsvg
+      - name: Build the binaries
+        run: |
+          bin="$PWD/target/$CARGO_BUILD_TARGET/release"
+          make package-binaries DIST_CORE="$bin/bedrock-core"
+          while read -r binary; do
+            lipo "$bin/$binary" -verify_arch x86_64
+          done < <(awk '{print $1} END {print "assetc"}' packaging/common/runtime-binaries.txt)
+      - name: Package and sign ad hoc
+        run: |
+          bin="$PWD/target/$CARGO_BUILD_TARGET/release"
+          dist=.local/dist/macos-release
+          CLIENT="$bin/cinnabar" CORE="$bin/bedrock-core" ASSETC="$bin/assetc" bash packaging/macos/build-app.sh
+          bash packaging/macos/sign-notarize.sh "$dist/Cinnabar.app"
+          version="$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version = "\(.*\)"/\1/p;}' Cargo.toml | head -n 1)"
+          bash packaging/macos/make-dmg.sh "$dist/Cinnabar.app" "$dist/Cinnabar-$version-Intel.dmg"
+      - name: Check the disk image
+        run: |
+          image="$(ls .local/dist/macos-release/Cinnabar-*-Intel.dmg)"
+          mount="$RUNNER_TEMP/dmg"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$image"
+          status=0
+          bash packaging/check-payload.sh macos "$mount" || status=$?
+          codesign --verify --deep --strict "$mount/Cinnabar.app" || status=$?
+          if [[ "$(uname -m)" == x86_64 ]]; then
+            "$mount/Cinnabar.app/Contents/MacOS/cinnabar" --update-build-info || status=$?
+          fi
+          hdiutil detach "$mount"
+          shasum -a 256 "$image"
+          exit "$status"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Cinnabar-Stapelfix-macOS-Intel-${{ matrix.runner }}
+          path: .local/dist/macos-release/Cinnabar-*-Intel.dmg
+          if-no-files-found: error
+          retention-days: 90
