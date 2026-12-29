@@ -6,6 +6,7 @@
 | --- | --- |
 | Stack capacity | A descriptor-dependent maximum below two is not stackable; damaged damageable items have additional damage/Unbreakable conditions. |
 | Occupied-stack compatibility | Compare item definition, conditional aux, structural user data, restriction hashes and the additional identity field. Nonzero aux and block identity are not blanket refusals. |
+| Placing a stack on an occupied cell | A compatible stack takes what fits; a full or different one swaps. A click with a held stack and the hotbar hotkey share this path. |
 | Full-stack matching | Allow wildcard aux `0x7fff`; a present left-hand block identity must match the right-hand identity. |
 | Recipe descriptor comparison | Compare item definition and aux/state identity when requested, permitting wildcard aux and resolved block states. |
 | Stack-to-descriptor construction | Handle block-backed and wildcard block-type descriptors before item/aux fallback. |
@@ -69,9 +70,11 @@ unsupported for both occupied-stack gestures and recipe matching.
 - `plain_stack` checks only the two already supported empty extra-data
   encodings (empty bytes or ten zero bytes) and their valid SHA-256 digest.
   Nonzero aux or block runtime identity does not make user data non-plain.
-- `occupied_stack_relation` compares source/destination aux and block runtime
-  identity for equality, permitting equal nonzero values. It retains negotiated
-  identifier/capacity checks and sparse/server authority validation.
+- `occupied_stack_relation` compares source/destination aux for equality,
+  permitting equal nonzero values, and leaves out block runtime identity, as do
+  drag splits and crafted results. Two cells may share one server stack ID. It
+  retains negotiated identifier/capacity checks and sparse/server authority
+  validation.
 - Manual grid matching and auto-craft admission continue to check recipe item
   or tag identity and the ingredient's aux rule independently. The change
   admits bare block ingredients and bare nonzero-aux ingredients only where
@@ -88,8 +91,9 @@ charged-item comparison. This is not a claim of complete inventory parity.
 
 Regressions in `app/src/ui_runtime/inventory_ledger/merge_tests/blocks.rs`
 cover accepted and still-pending block split/restack, preservation of nonzero
-runtime identity, equal nonzero aux, refusal to merge different aux/runtime
-identities, and the two supported empty user-data encodings. These are focused
+runtime identity, equal nonzero aux, refusal to merge different aux, merging across
+runtime identities, and the two supported empty user-data encodings;
+`merge_tests/full_stacks.rs` covers full stacks and shared IDs. These are focused
 contract tests, not a substitute for live server acceptance. Post-fix live
 acceptance and final verification are recorded by the task owner separately.
 

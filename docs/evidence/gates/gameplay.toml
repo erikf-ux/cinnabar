@@ -444,6 +444,14 @@ summary = "Only partial moves have a wire check; gathers and live shift-moves, g
 closes_when = "Retail wire evidence matches each."
 
 [[gap]]
+id = "gameplay-place-all-requests"
+kind = "unverified"
+gate = "P5.5-INTERACTION-COMBAT-INVENTORY"
+paths = ["crates/inventory/src/inventory_ledger/gesture.rs", "crates/inventory/src/inventory_ledger/distribute/live.rs", "crates/client-ui/src/ui_runtime/inventory_actions.rs"]
+summary = "Clicking a held stack onto a full matching one, which swaps them and starts no split, and a split that passes over filled slots have no retail packet comparison."
+closes_when = "Retail wire evidence matches each."
+
+[[gap]]
 id = "gameplay-armor-equip-packets"
 kind = "unverified"
 gate = "P5.5-INTERACTION-COMBAT-INVENTORY"

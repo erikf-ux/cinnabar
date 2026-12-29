@@ -49,6 +49,14 @@ struct Edge {
     held: bool,
 }
 
+impl Edge {
+    /// Whether the button ended the frame let go. One pressed again after its release has begun a
+    /// new press instead.
+    fn let_go(self) -> bool {
+        self.released && !(self.pressed && self.held)
+    }
+}
+
 impl PadInput {
     fn read(pads: &Query<&Gamepad>, menu: Option<&MenuRuntime>) -> Self {
         let pressed = |button| pads.iter().any(|pad| pad.just_pressed(button));
@@ -245,9 +253,9 @@ pub(crate) fn drive_container(
     let quick_move = input.quick_move && !on_control && !holding_over_cell && !input.take_all.held;
     PointerEdges {
         primary_pressed: input.take_all.pressed || quick_move,
-        primary_released: input.take_all.released || quick_move,
+        primary_released: input.take_all.let_go() || quick_move,
         secondary_pressed: input.take_half.pressed && !on_control,
-        secondary_released: input.take_half.released,
+        secondary_released: input.take_half.let_go(),
         quick_move,
     }
 }

@@ -154,6 +154,39 @@ fn earlier_inventory_release_does_not_end_a_later_drag() {
     );
 }
 
+/// A touchpad tap goes down and up within one frame. No button is held afterwards, so moving on
+/// must not place items in the slots the pointer crosses.
+#[test]
+fn a_tap_within_one_frame_places_in_one_slot_only() {
+    let (mut app, window) = personal_app(8);
+    app.world_mut()
+        .resource_scope(|world, mut player: Mut<client_state::PlayerRuntime>| {
+            world
+                .resource_mut::<UiRuntimeResource>()
+                .perform_pointer_action(
+                    &mut player,
+                    client_ui::ui_runtime::inventory_drag::PointerAction::Click(
+                        InventoryCellHit::Player(0),
+                    ),
+                );
+        });
+    point_at(&mut app, window, 1);
+    edge(&mut app, window, ButtonState::Pressed);
+    edge(&mut app, window, ButtonState::Released);
+    app.update();
+    for slot in [2, 3] {
+        point_at(&mut app, window, slot);
+        app.update();
+    }
+    let player = app.world().resource::<client_state::PlayerRuntime>();
+    let ledger = player.inventory.ledger();
+    assert_eq!(
+        [1, 2, 3].map(|slot| ledger.displayed_stack(slot).map(|stack| stack.count)),
+        [Some(1), None, None]
+    );
+    assert_eq!(ledger.cursor_stack().map(|stack| stack.count), Some(7));
+}
+
 /// A command block request answered after the player opened their inventory puts the editor over
 /// it, and a click on the editor must not move what lies under it.
 #[test]

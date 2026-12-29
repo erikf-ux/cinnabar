@@ -130,7 +130,7 @@ impl PlayerInventoryLedger {
     }
 
     /// Whether `created` may merge into the settled stack `into`: the same item with equal
-    /// item data.
+    /// item data. A block item's block state does not matter, as for any other merge.
     pub(in crate::inventory_ledger) fn merges_into(
         &self,
         into: &Held,
@@ -138,7 +138,6 @@ impl PlayerInventoryLedger {
     ) -> bool {
         into.stack.network_id == created.network_id
             && into.stack.metadata == created.metadata
-            && into.stack.block_runtime_id == created.block_runtime_id
             && Held::new(created).is_some_and(|created| {
                 super::super::registry::held_item_data_equal(&created, into) == Some(true)
             })
