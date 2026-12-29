@@ -1,6 +1,6 @@
 name: Eigener Bau
 
-# Builds this fork's installers and keeps them as run artifacts for 30 days. It publishes nothing,
+# Tests this fork and builds its installers, kept as run artifacts for 90 days. It publishes nothing,
 # uses no secrets and can only read the repository. Signing and update keys are absent, so systems
 # warn about an unknown publisher and the client never updates itself.
 on:
@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: eigener-bau-${{ github.ref }}
+  group: eigener-bau-${{ github.sha }}
   cancel-in-progress: true
 
 permissions:
@@ -24,6 +24,35 @@ env:
   CARGO_PROFILE_RELEASE_DEBUG: "false"
 
 jobs:
+  tests:
+    name: Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - uses: actions/setup-go@v6
+        with:
+          go-version: 'stable'
+          cache: false
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - name: Install Linux desktop development libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libwayland-dev libxkbcommon-dev libasound2-dev libudev-dev spirv-tools
+      - name: Build the tests
+        run: cargo nextest run --workspace --locked --no-run
+      - name: Run the tests
+        run: cargo nextest run --workspace --locked --no-fail-fast --status-level fail --final-status-level fail
+
   windows:
     name: Windows
     runs-on: windows-2025
@@ -76,7 +105,7 @@ jobs:
           name: Cinnabar-Stapelfix-Windows
           path: .local/dist/windows-release/Cinnabar-*-x64-setup.exe
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
 
   macos:
     name: macOS ${{ matrix.arch }}
@@ -118,7 +147,7 @@ jobs:
           name: Cinnabar-Stapelfix-macOS-${{ matrix.arch }}
           path: .local/dist/macos-release/Cinnabar-*.dmg
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
 
   linux:
     name: Linux
@@ -168,7 +197,7 @@ jobs:
           name: Cinnabar-Stapelfix-Linux
           path: .local/dist/linux-release/Cinnabar-*.AppImage
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
 
   android:
     name: Android
@@ -215,4 +244,4 @@ jobs:
           name: Cinnabar-Stapelfix-Android
           path: target/android/*-arm64-v8a.apk
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
