@@ -211,6 +211,8 @@ impl Game {
             self.host.set_container(Some(screen), pointer);
             self.host.frame(false).unwrap();
             assert!(self.host.is_active());
+            // Well below the limit: past it the helper would hang on the same frame for good.
+            assert!(self.host.last_fuel_used() < mod_host::FRAME_FUEL / 4 * 3);
             for request in self.host.take_inventory_requests() {
                 let InventoryRequest::PressSlot { slot, press } = request else {
                     panic!("{request:?}");
@@ -457,6 +459,182 @@ fn the_packed_helper_follows_the_mouse() {
     assert!(count(&mut game, pearls) < left);
     game.frames(10, over(pearls, 0.0));
     assert_eq!(contents(&game.view()), before);
+}
+
+/// Puts exactly `items` into the player's inventory, as a server sets up a round.
+fn hand_out(game: &mut Game, sequence: u64, items: &[(usize, &str, u16)]) {
+    let mut slots = vec![NetworkItemStack::empty(); 36];
+    for (slot, name, count) in items {
+        slots[*slot] = item(name, *count, 500 + *slot as i32);
+    }
+    let event = InventoryEvent::Content(InventoryContentEvent {
+        container: ContainerIdentity::window(0),
+        slots: slots.into(),
+        storage_item: NetworkItemStack::empty(),
+    });
+    game.ui
+        .enqueue_inventory_event(&mut game.player, 1, sequence, event)
+        .unwrap();
+    game.ui.drain_pending_inventory(&mut game.player);
+}
+
+/// A BedWars layout saved in red works for the blue team's items, at a slow pace as well.
+#[test]
+fn the_packed_helper_lays_out_another_teams_wool_and_the_best_sword() {
+    let Some(mut game) = Game::new() else {
+        return;
+    };
+    let saved = [
+        (0, "minecraft:wooden_sword", 1),
+        (1, "minecraft:red_wool", 16),
+        (2, "minecraft:shears", 1),
+        (3, "minecraft:wooden_pickaxe", 1),
+    ];
+    hand_out(&mut game, 10, &saved);
+    game.click("+ Preset");
+    game.frames(2, None);
+    let round = [
+        (0, "minecraft:blue_wool", 16),
+        (1, "minecraft:wooden_sword", 1),
+        (4, "minecraft:blue_wool", 40),
+        (5, "minecraft:iron_sword", 1),
+        (6, "minecraft:iron_pickaxe", 1),
+        (7, "minecraft:shears", 1),
+        (8, "minecraft:end_stone", 12),
+    ];
+    for (sequence, slow) in [(11, false), (12, true)] {
+        hand_out(&mut game, sequence, &round);
+        if slow {
+            game.play(&["KeyM"], Vec::new());
+            // A quarter of the way along the pace slider: about eleven clicks a second.
+            Menu::new().click(&mut game, 8, 0.25);
+            game.play(&["KeyM"], Vec::new());
+        }
+        game.click("Preset 1");
+        let start = std::time::Instant::now();
+        let mut clicks = 0;
+        while start.elapsed().as_secs_f32() < if slow { 3.0 } else { 0.5 } {
+            clicks += game.frames(1, None);
+        }
+        let took = game.names(0, 4);
+        let names: Vec<_> = took
+            .iter()
+            .flatten()
+            .map(|(name, count)| (&**name, *count))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                ("minecraft:iron_sword", 1),
+                ("minecraft:blue_wool", 56),
+                ("minecraft:shears", 1),
+                ("minecraft:iron_pickaxe", 1),
+            ],
+            "after {clicks} clicks"
+        );
+    }
+}
+
+/// A fast Shift drag shows the helper only a few of the slots it crosses. All of them go into
+/// the chest, and the pace set for sorting does not hold it up.
+#[test]
+fn the_packed_helper_swipes_whole_rows_into_the_chest() {
+    let Some(mut game) = Game::new() else {
+        return;
+    };
+    // Filling its stacks up leaves the chest room for a row.
+    game.click("Kiste sortieren");
+    game.frames(200, None);
+    game.play(&["KeyM"], Vec::new());
+    Menu::new().click(&mut game, 8, 0.0);
+    game.play(&["KeyM"], Vec::new());
+    // Different ones: a second stack of an item waits until the server has answered the first.
+    let registry = protocol::vanilla_item_registry();
+    let row: Vec<_> = registry
+        .iter()
+        .map(|entry| &*entry.identifier)
+        .filter(|name| name.ends_with("_wool"))
+        .zip(9..15)
+        .map(|(name, slot)| (slot, name, 1))
+        .collect();
+    hand_out(&mut game, 10, &row);
+    let drag = |slot: Option<u8>| {
+        Some(ContainerPointer {
+            slot: slot.map(ContainerSlot::Player),
+            primary_held: true,
+            shift: true,
+            ..ContainerPointer::default()
+        })
+    };
+    let mut presses = 0;
+    for at in [Some(9), Some(12), None, Some(14)] {
+        presses += game.frames(1, drag(at));
+    }
+    presses += game.frames(30, drag(Some(14)));
+    // The game moved the slot the drag began on by itself.
+    assert_eq!(presses, 5);
+    let left = game.names(9, 15);
+    assert!(
+        left[0].is_some() && left[1..].iter().all(Option::is_none),
+        "{left:?}"
+    );
+}
+
+/// The most different items there can be stay within what a frame allows.
+#[test]
+fn the_packed_helper_copes_with_a_packed_inventory() {
+    let Some(mut game) = Game::new() else {
+        return;
+    };
+    let registry = protocol::vanilla_item_registry();
+    let names: Vec<_> = registry
+        .iter()
+        .map(|entry| entry.identifier.to_string())
+        .filter(|name| name.ends_with("_wool") || name.ends_with("_terracotta"))
+        .take(35)
+        .collect();
+    let items = |turn: usize| -> Vec<(usize, &str, u16)> {
+        let slot = |index: usize| (index * 13 + turn) % 35;
+        names
+            .iter()
+            .enumerate()
+            .map(|(index, name)| (slot(index), &**name, 7))
+            .collect()
+    };
+    hand_out(&mut game, 10, &items(0));
+    game.click("+ Preset");
+    game.frames(2, None);
+    hand_out(&mut game, 11, &items(5));
+    // A double chest with something else in every slot.
+    let chest = registry.iter().filter(|entry| {
+        let name = &*entry.identifier;
+        name.ends_with("_planks") || name.ends_with("_stairs") || name.ends_with("_slab")
+    });
+    let slots: Vec<_> = chest
+        .take(54)
+        .enumerate()
+        .map(|(slot, entry)| item(&entry.identifier, 3, 700 + slot as i32))
+        .collect();
+    assert_eq!(slots.len(), 54);
+    let event = InventoryEvent::Content(InventoryContentEvent {
+        container: ContainerIdentity {
+            slot_type: Some(protocol::CONTAINER_NAME_LEVEL_ENTITY),
+            ..ContainerIdentity::window(7)
+        },
+        slots: slots.into(),
+        storage_item: NetworkItemStack::empty(),
+    });
+    game.ui
+        .enqueue_inventory_event(&mut game.player, 1, 12, event)
+        .unwrap();
+    game.ui.drain_pending_inventory(&mut game.player);
+    assert_eq!(game.view().cells.len(), 36 + 54);
+    for button in ["Preset 1", "Sortieren", "Kiste sortieren", "Preset 1"] {
+        game.click(button);
+        game.frames(400, None);
+        assert_eq!(game.frames(5, None), 0, "{button}");
+        assert!(game.view().held.is_none());
+    }
 }
 
 /// Zoom shows only while the key is held in gameplay.

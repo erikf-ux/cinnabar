@@ -4,11 +4,34 @@
 use crate::model::{Key, Slot, Stack, View};
 use crate::presets::Preset;
 use crate::sorts::{Sort, sort, usage};
-use std::{cmp::Reverse, collections::BTreeMap};
+use std::{
+    cmp::Reverse,
+    collections::{BTreeMap, BTreeSet},
+};
 
 /// The content one slot should end up with.
 type Want = Option<(u32, u16)>;
 pub type Target = BTreeMap<Slot, Want>;
+
+/// All a target depends on: the slots that take part and how many of each item there are. Moving
+/// stacks about changes neither, so one target serves a whole job.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Basis {
+    slots: Vec<Slot>,
+    totals: BTreeMap<u32, u32>,
+}
+
+impl Basis {
+    pub fn of(view: &View, area: &[Slot]) -> Self {
+        let slots = movable(view, area);
+        let mut totals = BTreeMap::new();
+        let stacks = slots.iter().filter_map(|slot| view.stack(*slot));
+        for stack in stacks.chain(&view.held) {
+            *totals.entry(stack.kind).or_default() += u32::from(stack.count);
+        }
+        Self { slots, totals }
+    }
+}
 
 /// How sorted stacks follow each other.
 pub trait Order {
@@ -87,8 +110,7 @@ fn fill(slots: &[Slot], stacks: Vec<(u32, u16)>) -> Target {
 /// nothing of its sort takes something of the same use. What the preset does not place is sorted
 /// into the slots it leaves free, the main inventory before the hotbar.
 pub fn preset(view: &View, preset: &Preset, order: &dyn Order) -> Target {
-    let area: Vec<_> = (0..crate::model::PLAYER_SLOTS).map(Slot::Player).collect();
-    let slots = movable(view, &area);
+    let slots = movable(view, &player_slots());
     let mut piles = piles(view, &slots, order);
     let sorts: Vec<Sort> = piles
         .iter()
@@ -157,6 +179,11 @@ pub fn preset(view: &View, preset: &Preset, order: &dyn Order) -> Target {
     target
 }
 
+/// Every slot a preset lays out.
+pub fn player_slots() -> Vec<Slot> {
+    (0..crate::model::PLAYER_SLOTS).map(Slot::Player).collect()
+}
+
 /// A slot of a preset: the item saved in it and how good that was.
 type Wanted<'a> = (Slot, &'a Key, Option<u8>);
 
@@ -167,23 +194,28 @@ fn take(
     slots: &[Wanted],
     quality: impl Fn(usize) -> Option<Option<u8>>,
 ) -> Vec<(Key, (u32, u16))> {
+    let known: BTreeSet<&Key> = slots.iter().map(|(_, key, _)| *key).collect();
     let mut stacks = Vec::new();
-    for _ in slots {
-        let best = (0..piles.len())
-            .filter(|index| !piles[*index].counts.is_empty())
-            .filter_map(|index| Some((index, quality(index)?)))
-            .min_by_key(|(index, tier)| {
-                let pile = &piles[*index];
-                let known = slots.iter().any(|(_, key, _)| **key == pile.key);
-                (Reverse(*tier), Reverse(pile.counts[0]), !known, pile.kind)
-            });
-        let Some((index, _)) = best else {
-            break;
-        };
-        let pile = &mut piles[index];
-        stacks.push((pile.key.clone(), (pile.kind, pile.counts.remove(0))));
+    for (index, pile) in piles.iter().enumerate() {
+        if let Some(tier) = quality(index) {
+            let known = known.contains(&pile.key);
+            let counts = pile.counts.iter();
+            stacks.extend(counts.map(|count| {
+                let rank = (Reverse(tier), Reverse(*count), !known, pile.kind);
+                (rank, index)
+            }));
+        }
     }
+    stacks.sort_unstable();
+    stacks.truncate(slots.len());
+    // A pile's largest stacks come first in both lists.
     stacks
+        .into_iter()
+        .map(|(_, index)| {
+            let pile = &mut piles[index];
+            (pile.key.clone(), (pile.kind, pile.counts.remove(0)))
+        })
+        .collect()
 }
 
 /// No click brings the screen closer to its target.

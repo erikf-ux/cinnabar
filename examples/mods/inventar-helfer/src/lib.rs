@@ -51,6 +51,12 @@ const WIDE: f64 = 92.0;
 const NARROW: f64 = 40.0;
 const MARGIN: f64 = 4.0;
 
+/// Frames the mouse may be between two slots of one swipe.
+const GAP_FRAMES: u32 = 3;
+
+/// What a frame keeps back while it asks for names: over half of its allowance.
+const LEARN_FUEL: u64 = 600_000;
+
 /// The touch buttons, by the names their places are saved under.
 const MENU_BUTTON: &str = "inventar_helfer-menu";
 const ZOOM_BUTTON: &str = "inventar_helfer-zoom";
@@ -91,6 +97,20 @@ impl Names {
     }
 }
 
+impl Names {
+    /// Asks for the names of everything in `view`, as many as this frame has time for. Whether
+    /// all are known.
+    fn learn(&self, view: &View) -> bool {
+        view.slots.values().flatten().all(|stack| {
+            let time = budget::remaining_fuel() > LEARN_FUEL;
+            if time {
+                self.of(&stack.key);
+            }
+            time
+        })
+    }
+}
+
 impl arrange::Order for Names {
     fn rank(&self, key: &Key, total: u32) -> (u32, String) {
         let (category, group, name) = self.of(key);
@@ -118,8 +138,9 @@ struct Helper {
     job: Option<Job>,
     /// When a slowed-down job may click again.
     next_click: f64,
-    /// The slot a Shift drag last came over.
+    /// The slot a Shift drag last came over, and for how many frames it is off every slot.
     dragged: Option<Slot>,
+    off_slots: u32,
     dragging: bool,
     wheel: f32,
     message_until: Option<f64>,
@@ -385,16 +406,20 @@ impl Helper {
 
     fn inventory_frame(&mut self) {
         let pointer = inventory::read_container_pointer().ok().flatten();
-        let mut dropped_on = None;
+        // Where a Shift drag came from and got to in this frame.
+        let mut swipe = None;
         if let Some(pointer) = &pointer {
             let at = pointer.slot.map(slot);
             if pointer.primary_held && pointer.shift {
                 // The game already moved the slot the drag began on.
                 if self.settings.drag && self.dragging && at.is_some() && at != self.dragged {
-                    dropped_on = at;
+                    swipe = at.map(|to| (self.dragged, to));
                 }
                 self.dragging = true;
-                self.dragged = at.or(self.dragged);
+                self.off_slots = if at.is_some() { 0 } else { self.off_slots + 1 };
+                // Past the gap between two slots the drag went around, not across.
+                let near = self.dragged.filter(|_| self.off_slots <= GAP_FRAMES);
+                self.dragged = at.or(near);
             } else {
                 self.dragging = false;
                 self.dragged = None;
@@ -406,7 +431,7 @@ impl Helper {
             }
         }
         let turned = self.wheel.abs() >= 1.0 && self.job.is_none();
-        if self.asked.is_none() && self.job.is_none() && dropped_on.is_none() && !turned {
+        if self.asked.is_none() && self.job.is_none() && swipe.is_none() && !turned {
             return;
         }
         let Some(view) = read_view() else {
@@ -416,12 +441,16 @@ impl Helper {
         if let Some(button) = self.asked.take() {
             self.start(button, &view);
         }
-        if let Some(from) = dropped_on.filter(|from| view.stack(*from).is_some()) {
+        if let Some((from, to)) = swipe {
+            let crossed = from.map_or_else(|| vec![to], |from| view.swept(from, to));
+            let full = crossed
+                .into_iter()
+                .filter(|slot| view.stack(*slot).is_some());
             match self.job.as_mut().map(|job| &mut job.work) {
-                Some(Work::Send(slots)) => slots.push_back(from),
+                Some(Work::Swipe(slots)) => slots.extend(full),
                 Some(_) => {}
                 None if view.held.is_none() => {
-                    self.job = Some(Job::new(Work::Send([from].into())));
+                    self.job = Some(Job::new(Work::Swipe(full.collect())));
                 }
                 None => {}
             }
@@ -443,9 +472,12 @@ impl Helper {
         let Some(job) = &mut self.job else {
             return;
         };
-        // The wheel moves what the hand asks for; only sorting and sending keep a pace.
+        if !job.is_planned() && !self.names.learn(view) {
+            return;
+        }
+        // Wheel and swipe are as fast as the hand; only what a button starts keeps a pace.
         let speed = self.settings.speed;
-        let paced = speed < MAX_SPEED && !matches!(job.work, Work::Script(_));
+        let paced = speed < MAX_SPEED && !matches!(job.work, Work::Script(_) | Work::Swipe(_));
         let now = screen::elapsed_seconds();
         let due = !paced || now >= self.next_click;
         let start = budget::remaining_fuel();

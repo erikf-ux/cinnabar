@@ -2,7 +2,7 @@
 //! checks that the last ones took effect. A click the game refuses is tried again once the
 //! server caught up; after a few refusals the work ends.
 
-use crate::arrange::{self, Order, Stuck, Target};
+use crate::arrange::{self, Basis, Order, Stuck, Target};
 use crate::model::{PLAYER_SLOTS, Press, Slot, View};
 use crate::presets::Preset;
 use std::collections::VecDeque;
@@ -24,6 +24,8 @@ pub enum Work {
     Arrange(Preset),
     /// Sends these slots to the other side, one after another.
     Send(VecDeque<Slot>),
+    /// The same for the slots a Shift drag came over, which still grow in number.
+    Swipe(VecDeque<Slot>),
     /// Exactly these clicks.
     Script(VecDeque<(Slot, Press)>),
 }
@@ -41,6 +43,8 @@ pub struct Job {
     pub work: Work,
     /// The screen the last click was made in.
     before: Option<View>,
+    /// Where everything goes, and what that was worked out from.
+    plan: Option<(Basis, Target)>,
     waited: u32,
     refusals: u32,
     clicks: u32,
@@ -51,6 +55,7 @@ impl Job {
         Self {
             work,
             before: None,
+            plan: None,
             waited: 0,
             refusals: 0,
             clicks: 0,
@@ -73,7 +78,7 @@ impl Job {
                 if !answered && self.waited < ANSWER_FRAMES {
                     return Progress::Working;
                 }
-                if let Work::Send(slots) = &mut self.work {
+                if let Work::Send(slots) | Work::Swipe(slots) = &mut self.work {
                     // Nothing moved: the other side has no room for it.
                     slots.pop_front();
                     self.refusals = 0;
@@ -95,12 +100,16 @@ impl Job {
         if self.clicks >= MAX_CLICKS {
             return Progress::GaveUp;
         }
+        if self.replan(view, order) {
+            // That was enough work for one frame.
+            return Progress::Working;
+        }
         let mut next = view.clone();
         for made in 0..CLICKS_PER_FRAME {
             if !may(made) {
                 break;
             }
-            let (slot, how) = match self.next(&next, order) {
+            let (slot, how) = match self.next(&next) {
                 Ok(Some(click)) => click,
                 Ok(None) if made == 0 => return Progress::Done,
                 Err(Stuck) if made == 0 => return Progress::GaveUp,
@@ -120,14 +129,40 @@ impl Job {
         Progress::Working
     }
 
-    fn next(&mut self, view: &View, order: &dyn Order) -> Result<Option<(Slot, Press)>, Stuck> {
-        let click = |target: Target| {
-            arrange::next_click(view, &target).map(|slot| slot.map(|slot| (slot, Press::Primary)))
+    /// Whether the next step can click at once instead of first working out where things go.
+    pub fn is_planned(&self) -> bool {
+        self.plan.is_some() || !matches!(self.work, Work::Sort(_) | Work::Arrange(_))
+    }
+
+    /// Works out where everything goes, unless that is known. Whether it did.
+    fn replan(&mut self, view: &View, order: &dyn Order) -> bool {
+        let basis = match &self.work {
+            Work::Sort(area) => Basis::of(view, area),
+            Work::Arrange(_) => Basis::of(view, &arrange::player_slots()),
+            _ => return false,
         };
+        if self.plan.as_ref().is_some_and(|(known, _)| *known == basis) {
+            return false;
+        }
+        let target = match &self.work {
+            Work::Sort(area) => arrange::sorted(view, area, order),
+            Work::Arrange(preset) => arrange::preset(view, preset, order),
+            _ => return false,
+        };
+        self.plan = Some((basis, target));
+        true
+    }
+
+    fn next(&mut self, view: &View) -> Result<Option<(Slot, Press)>, Stuck> {
         match &mut self.work {
-            Work::Sort(area) => click(arrange::sorted(view, area, order)),
-            Work::Arrange(preset) => click(arrange::preset(view, preset, order)),
-            Work::Send(slots) => {
+            Work::Sort(_) | Work::Arrange(_) => {
+                let Some((_, target)) = &self.plan else {
+                    return Err(Stuck);
+                };
+                let slot = arrange::next_click(view, target)?;
+                Ok(slot.map(|slot| (slot, Press::Primary)))
+            }
+            Work::Send(slots) | Work::Swipe(slots) => {
                 while slots
                     .front()
                     .is_some_and(|slot| view.stack(*slot).is_none())

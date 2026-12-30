@@ -20,6 +20,9 @@ pub enum Outcome {
     Nothing,
 }
 
+/// Shown in the title, so a player sees which file is running; `mod.toml` has the same.
+const VERSION: &str = "1.2.0";
+
 const WIDTH: f64 = 236.0;
 const ROW: f64 = 18.0;
 const EDGE: f64 = 10.0;
@@ -151,7 +154,7 @@ fn chip(index: usize, action: &str, width: f64, top: f64) -> Value {
 fn document() -> String {
     let mut controls = vec![
         json!({"back": shape(BACK, 8.0)}),
-        json!({"title": at(label("Inventar-Helfer", TEXT, "top_left"), [EDGE, 9.0], [150.0, 10.0])}),
+        json!({"title": at(label(&format!("Inventar-Helfer {VERSION}"), TEXT, "top_left"), [EDGE, 9.0], [150.0, 10.0])}),
         json!({"close": at(button("mod.close", json!([
             {"face": shape(RAISED, 4.0)}, {"x": label("x", TEXT, "center")}])),
             [WIDTH - EDGE - 14.0, 6.0], [14.0, 14.0])}),
@@ -411,6 +414,12 @@ mod tests {
             Outcome::Capture(Bind::Zoom)
         );
         assert_eq!(change(&mut settings, "other", 1.0), Outcome::Nothing);
+    }
+
+    #[test]
+    fn the_title_shows_the_version_of_the_package() {
+        assert!(include_str!("../mod.toml").contains(&format!("version = \"{VERSION}\"")));
+        assert!(document().contains(&format!("Inventar-Helfer {VERSION}")));
     }
 
     #[test]

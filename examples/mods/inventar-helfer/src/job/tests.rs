@@ -94,7 +94,8 @@ fn sorting_ends_under_slow_answers_and_refused_clicks() {
         let area = storage(&game.view);
         assert_eq!(game.run(Work::Sort(area.clone())).0, Progress::Done);
         assert_eq!(contents(&game.view), before);
-        assert_eq!(game.run(Work::Sort(area)), (Progress::Done, 0));
+        // One frame to plan, one to see that nothing is left to do.
+        assert_eq!(game.run(Work::Sort(area)), (Progress::Done, 1));
     }
 }
 

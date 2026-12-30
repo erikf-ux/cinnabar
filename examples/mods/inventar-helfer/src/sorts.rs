@@ -30,8 +30,12 @@ const COLORS: [&str; 17] = [
     "black",
 ];
 /// Only sorts that come in every colour lose it: a red mushroom stays one.
-const COLORED: [&str; 15] = [
+const COLORED: [&str; 19] = [
     "wool",
+    "wool_slab",
+    "wool_stairs",
+    "concrete_slab",
+    "concrete_stairs",
     "carpet",
     "concrete",
     "concrete_powder",
