@@ -30,6 +30,22 @@ impl cinnabar::extension::environment::Host for State {
         Ok(Ok(()))
     }
 
+    /// Stages the local brightness under the fullbright grant.
+    fn set_gamma(&mut self, percent: Option<f32>) -> Result<Result<(), String>> {
+        self.environment.write()?;
+        if !self.grants.fullbright {
+            return Ok(Err("fullbright capability denied".into()));
+        }
+        if percent.is_some_and(|value| !(0.0..=mod_api::MAX_GAMMA_PERCENT).contains(&value)) {
+            return Ok(Err(format!(
+                "gamma must be 0 to {} percent",
+                mod_api::MAX_GAMMA_PERCENT
+            )));
+        }
+        self.environment.pending_gamma = Some(percent);
+        Ok(Ok(()))
+    }
+
     /// Stages fog suppression under the environment grant and the shared import budget.
     ///
     /// Suppression is a set the loaded mods combine, so it takes no part in the exclusive

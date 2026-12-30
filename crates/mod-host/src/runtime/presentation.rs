@@ -10,6 +10,11 @@ impl Instance {
     }
 
     /// Reads the committed fog suppression without entering the component.
+    /// The committed local brightness in percent.
+    pub(crate) fn gamma(&self) -> Option<f32> {
+        self.store.data().environment.gamma
+    }
+
     pub(crate) fn fog_suppression(&self) -> mod_render::FogSuppression {
         self.store.data().environment.fog_suppression
     }
@@ -50,6 +55,7 @@ impl State {
         self.environment.time_override = None;
         self.environment.weather_override = None;
         self.environment.fullbright = false;
+        self.environment.gamma = None;
         self.environment.fog_suppression = Default::default();
         self.environment.hidden_visuals = Default::default();
         self.environment.pending_hidden_visuals = None;
@@ -105,6 +111,7 @@ impl State {
         self.environment.pending_weather = None;
         self.environment.pending_time = None;
         self.environment.pending_fullbright = None;
+        self.environment.pending_gamma = None;
         self.environment.pending_fog_suppression = None;
         self.environment.pending_hidden_visuals = None;
     }

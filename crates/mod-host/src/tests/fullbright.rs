@@ -114,3 +114,20 @@ fn fullbright_permission_is_independent_of_time_and_render() {
     assert!(!host.grants().environment);
     assert!(!host.grants().render);
 }
+/// Gamma follows the fullbright grant, its bound and the callback's success, apart from fullbright.
+#[test]
+fn gamma_commits_within_its_bound_and_resets_with_its_callback() {
+    let (_directory, mut host) = load("call $bright", "call $beyond", true);
+    assert_eq!(host.gamma(), Some(1500.0));
+    assert!(!host.fullbright());
+    host.frame(false).unwrap();
+    assert_eq!(host.gamma(), Some(1500.0));
+    let (_directory, mut host) = load("call $bright", "call $plain", true);
+    host.frame(false).unwrap();
+    assert_eq!(host.gamma(), None);
+    let (_directory, host) = load("call $bright", "", false);
+    assert_eq!(host.gamma(), None);
+    let (_directory, mut host) = load("call $bright", "unreachable", true);
+    assert!(host.frame(false).is_err());
+    assert_eq!(host.gamma(), None);
+}

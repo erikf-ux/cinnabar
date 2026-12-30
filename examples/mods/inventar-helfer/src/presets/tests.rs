@@ -15,6 +15,7 @@ fn settings_survive_the_file_and_full_ones_fit_into_it() {
         presets: (0..MAX_PRESETS)
             .map(|index| Preset::of(format!("Preset {index}"), &view))
             .collect(),
+        ..Settings::default()
     };
     let json = settings.json();
     assert!(json.len() < mod_api::MAX_SETTINGS_BYTES, "{}", json.len());
@@ -56,4 +57,20 @@ fn names_are_short_single_lines_and_new_ones_are_free() {
         ..Settings::default()
     };
     assert_eq!(settings.free_name(), "Preset 2");
+}
+
+/// Presets saved before the menu existed come back, with everything new at its default.
+#[test]
+fn a_file_of_the_first_version_keeps_its_presets() {
+    let mut view = empty(0);
+    view.slots
+        .insert(Slot::Player(0), Some(stack("stone", 1, 1, 64)));
+    let preset = serde_json::to_string(&Preset::of("PvP".into(), &view)).unwrap();
+    let old = format!(r#"{{"sort_by":"Name","presets":[{preset}]}}"#);
+    let settings = Settings::parse(&old);
+    assert_eq!(settings.presets[0].name, "PvP");
+    assert_eq!(settings.sort_by, SortBy::Name);
+    assert!(settings.zoom && settings.buttons && settings.wheel && !settings.light);
+    let wild = Settings::parse(r#"{"gamma":99999,"zoom_level":0}"#);
+    assert_eq!((wild.gamma, wild.zoom_level), (MAX_GAMMA, MIN_ZOOM));
 }

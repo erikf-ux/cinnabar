@@ -65,11 +65,50 @@ impl SortBy {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// The brightness slider ends where the Gamma mod's does.
+pub const MAX_GAMMA: f32 = 1500.0;
+pub const MIN_ZOOM: f32 = 1.5;
+/// The strongest zoom the camera interface allows.
+pub const MAX_ZOOM: f32 = 10.0;
+
+/// Everything the player chose. Files of older versions lack the newer fields.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub sort_by: SortBy,
     pub presets: Vec<Preset>,
+    /// Fullbright, and how bright it is in percent.
+    pub light: bool,
+    pub gamma: f32,
+    pub zoom: bool,
+    /// How far the zoom key magnifies.
+    pub zoom_level: f32,
+    /// The buttons beside the inventory.
+    pub buttons: bool,
+    pub wheel: bool,
+    pub drag: bool,
+    pub key_light: String,
+    pub key_zoom: String,
+    pub key_menu: String,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            sort_by: SortBy::default(),
+            presets: Vec::new(),
+            light: false,
+            gamma: MAX_GAMMA,
+            zoom: true,
+            zoom_level: 4.0,
+            buttons: true,
+            wheel: true,
+            drag: true,
+            key_light: "KeyG".into(),
+            key_zoom: "KeyC".into(),
+            key_menu: "KeyM".into(),
+        }
+    }
 }
 
 impl Settings {
@@ -77,6 +116,8 @@ impl Settings {
     pub fn parse(json: &str) -> Self {
         let mut settings: Self = serde_json::from_str(json).unwrap_or_default();
         settings.presets.truncate(MAX_PRESETS);
+        settings.gamma = settings.gamma.clamp(0.0, MAX_GAMMA);
+        settings.zoom_level = settings.zoom_level.clamp(MIN_ZOOM, MAX_ZOOM);
         settings
     }
 

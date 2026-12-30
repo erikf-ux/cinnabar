@@ -58,6 +58,24 @@ fn output(app: &mut App) -> (AtmosphereFrame, WorldLighting) {
     )
 }
 
+/// A mod's gamma replaces the Brightness setting: 1500 percent lights a dark cave at night, less
+/// lights it less, and releasing it restores the setting.
+#[test]
+fn a_mods_gamma_brightens_the_dark_until_it_is_fully_lit() {
+    use crate::modding::fullbright::ModGamma;
+    let mut app = atmosphere_app(false);
+    app.world_mut().resource_mut::<VisualTimeOverride>().0 = Some(18_000);
+    let ordinary = output(&mut app).1.0;
+    let mut cave = |percent: Option<f32>| {
+        app.world_mut().insert_resource(ModGamma(percent));
+        output(&mut app).1.0.build()[0][0]
+    };
+    let levels = [0.0, 100.0, 300.0, 700.0, 1500.0].map(|percent| cave(Some(percent)));
+    assert!(levels.is_sorted_by(|a, b| a < b), "{levels:?}");
+    assert!(levels[0] < 0.07 && levels[4] > 0.98, "{levels:?}");
+    assert_eq!(cave(None), ordinary.build()[0][0]);
+}
+
 #[test]
 fn ordinary_world_publisher_preserves_native_nighttime_ambient_floor() {
     // Vanilla's ordinary renderer sets the lightmap's ambient flag, which

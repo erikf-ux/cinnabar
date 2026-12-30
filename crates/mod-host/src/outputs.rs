@@ -71,6 +71,10 @@ impl ModHost {
     pub fn fullbright(&self) -> bool {
         self.instance.fullbright()
     }
+    /// Successfully committed local brightness in percent, `None` for the player's own.
+    pub fn gamma(&self) -> Option<f32> {
+        self.instance.gamma()
+    }
 
     /// Local visuals hidden by the last successful replacement.
     pub fn hidden_visuals(&self) -> mod_api::presentation::HiddenVisuals {

@@ -37,6 +37,7 @@ pub(crate) struct AtmospherePreferences<'w> {
     #[cfg(target_arch = "wasm32")]
     options: Res<'w, crate::browser_input::BrowserOptions>,
     mods: Option<Res<'w, super::ModEnvironment>>,
+    gamma: Option<Res<'w, crate::modding::fullbright::ModGamma>>,
     server: Option<Res<'w, super::ClientPartEnvironment>>,
     clouds: Option<ResMut<'w, render_scene::CloudVisibility>>,
     cloud_distance: Option<ResMut<'w, render_scene::CloudDistanceChunks>>,
@@ -235,7 +236,14 @@ pub(crate) fn update_atmosphere_frame(
         ),
         sunrise,
         lightning: frame.lightning_flash() > 0.0,
-        brightness: settings.user_settings_update().1.video.brightness,
+        brightness: preferences
+            .gamma
+            .as_deref()
+            .and_then(|gamma| gamma.0)
+            .map_or_else(
+                || settings.user_settings_update().1.video.brightness,
+                |percent| percent / 100.0,
+            ),
         night_vision: vision.night_vision,
         darkness: vision.darkness * darkness_scale,
         darkness_pulse: render_model::darkness_pulse(

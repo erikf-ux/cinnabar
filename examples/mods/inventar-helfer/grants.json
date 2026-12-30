@@ -5,5 +5,6 @@
   "inventory": true,
   "settings": true,
   "controls": true,
-  "camera": true
+  "camera": true,
+  "fullbright": true
 }

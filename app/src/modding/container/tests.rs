@@ -1,6 +1,7 @@
 use super::*;
 use client_ui::test_support::inventory_session;
 use mod_host::{InventoryRequest, ModEvent, ModGrants, ModHost, SourceKind};
+use mod_ui::PanelUiOwner;
 use protocol::{ContainerIdentity, ContainerOpenEvent, InventoryContentEvent, InventoryEvent};
 use protocol::{ItemRegistryEvent, NetworkItemStack};
 use server_experience::screen::{GuiSize, Rect, ScreenLayout, Value};
@@ -95,18 +96,30 @@ struct Game {
     player: player_state::PlayerState,
     ui: UiRuntime,
     kinds: ItemKinds,
+    /// Where the component's settings lie.
+    dir: std::path::PathBuf,
 }
 
 impl Game {
     fn new() -> Option<Self> {
+        // Settings go beside the component, so it needs a folder of its own.
+        Self::load(tempfile::tempdir().unwrap().keep())
+    }
+
+    /// The game started again over the same settings.
+    fn restarted(self) -> Self {
+        let dir = self.dir.clone();
+        drop(self);
+        Self::load(dir).unwrap()
+    }
+
+    fn load(dir: std::path::PathBuf) -> Option<Self> {
         let path = std::env::var_os(HELPER_ENV)?;
         let bytes = std::fs::read(&path).unwrap();
         assert_eq!(SourceKind::of(&bytes), SourceKind::Component);
         mod_host::validate_source(&bytes).unwrap();
         let declared = mod_host::declarations_snapshot(&bytes).unwrap();
         let grants: ModGrants = declared.requested.unwrap().unwrap();
-        // Settings go beside the component, so it needs a folder of its own.
-        let dir = tempfile::tempdir().unwrap().keep();
         let mut host =
             ModHost::load_snapshot_with_grants(&dir.join("helper.wasm"), &bytes, grants).unwrap();
         assert!(
@@ -139,7 +152,28 @@ impl Game {
             player,
             ui,
             kinds,
+            dir,
         })
+    }
+
+    /// One frame without a container: `pressed` keys and menu `events` go in, the brightness
+    /// the helper asks for comes out.
+    fn play(&mut self, pressed: &[&str], events: Vec<mod_host::ControlEvent>) -> Option<f32> {
+        let open = self.host.panel_open();
+        let controls = mod_host::ControlFrame {
+            seconds: 1.0 / 60.0,
+            focused: true,
+            gameplay: !open,
+            panel_open: open,
+            keys_pressed: pressed.iter().map(|key| (*key).to_owned()).collect(),
+            events,
+            ..mod_host::empty_controls()
+        };
+        self.host
+            .frame_with_controls(false, None, controls)
+            .unwrap();
+        assert!(self.host.is_active());
+        self.host.gamma()
     }
 
     fn view(&mut self) -> mod_host::ContainerSnapshot {
@@ -462,6 +496,120 @@ fn the_packed_helper_zooms_only_in_gameplay() {
     }
     assert_eq!(shown, [0.25, 0.25]);
     assert_eq!(frame(true, false), None);
+}
+
+/// The helper's menu as the game draws it.
+struct Menu {
+    player: player_state::PlayerState,
+    ui: UiRuntime,
+    presentation: client_ui::ui_runtime::presentation::UiPresentationRuntime,
+}
+
+impl Menu {
+    const SIZE: [u32; 2] = [1280, 800];
+
+    fn new() -> Self {
+        let mut player = player_state::PlayerState::new(1);
+        let ui = inventory_session(&mut player);
+        Self {
+            player,
+            ui,
+            presentation: client_ui::test_support::undrawn_container(),
+        }
+    }
+
+    /// Draws the panel and returns where each action is pressed, in window points.
+    fn draw(&mut self, game: &Game, picture: Option<&str>) -> BTreeMap<String, [f32; 4]> {
+        let mod_ui = self.presentation.mod_ui_mut();
+        mod_ui
+            .set_mod_panel(PanelUiOwner::Environment(0), game.host.panel())
+            .unwrap();
+        mod_ui.set_mod_panel_open(true);
+        let scale = ui::DpiScale::new(1.0).unwrap();
+        let image = self
+            .presentation
+            .build(&self.player, &self.ui, 0, Self::SIZE, scale)
+            .unwrap();
+        if let Some(picture) = picture {
+            client_ui::test_support::write_snapshot(&image, picture);
+        }
+        let state = self.presentation.mod_ui().mod_panel_state().unwrap();
+        let frame = state.frame.unwrap();
+        let place = |hit: &json_ui::HitRegion| {
+            let rect = &hit.rect;
+            let [x, y, w, h] = [rect.x, rect.y, rect.w, rect.h].map(|v| v as f32 * frame.scale);
+            [x + frame.origin[0], y + frame.origin[1], w, h]
+        };
+        let hits = frame.hits.iter();
+        hits.filter_map(|hit| Some((hit.pressed.as_deref()?.to_owned(), place(hit))))
+            .collect()
+    }
+
+    /// Clicks `share` of the way along a control and returns the brightness after it.
+    fn click(&mut self, game: &mut Game, control: usize, share: f32) -> Option<f32> {
+        let [x, y, w, h] = self.draw(game, None)[&format!("mod.control:{control}")];
+        let at = [x + w * share, y + h / 2.0];
+        let mod_ui = self.presentation.mod_ui_mut();
+        let events = mod_ui.mod_panel_events(at, true, true);
+        mod_ui.mod_panel_events(at, false, false);
+        let events = events
+            .into_iter()
+            .map(|event| mod_host::ControlEvent {
+                id: event.id,
+                value: event.value,
+            })
+            .collect();
+        game.play(&[], events)
+    }
+}
+
+/// The menu opens on its key, its switches, sliders and keys work under the mouse, and what
+/// they change is still there after a restart.
+#[test]
+fn the_packed_helper_opens_its_menu_and_lights_up_the_dark() {
+    let Some(mut game) = Game::new() else {
+        return;
+    };
+    // A full set of presets is the most the menu ever has to save.
+    for _ in 0..6 {
+        game.click("+ Preset");
+        game.frames(1, None);
+    }
+    assert_eq!(game.play(&[], Vec::new()), None);
+    assert_eq!(game.play(&["KeyG"], Vec::new()), Some(1500.0));
+    assert_eq!(game.play(&["KeyG"], Vec::new()), None);
+    game.play(&["KeyM"], Vec::new());
+    assert!(game.host.panel_open());
+
+    let mut menu = Menu::new();
+    let places = menu.draw(&game, Some("menu"));
+    let controls = places.keys().filter(|key| key.starts_with("mod.control:"));
+    assert_eq!(controls.count(), 11);
+    for [x, y, w, h] in places.values() {
+        assert!(*x >= 0.0 && *y >= 0.0 && x + w <= 1280.0 && y + h <= 800.0);
+    }
+    assert_eq!(menu.click(&mut game, 0, 0.5), Some(1500.0));
+    let half = menu.click(&mut game, 1, 0.5).unwrap();
+    assert!((700.0..=800.0).contains(&half), "{half}");
+    // The inventory buttons go and come back with their switch.
+    assert!(game.host.screens().overlay.is_some());
+    menu.click(&mut game, 4, 0.5);
+    assert!(game.host.screens().overlay.is_none());
+    menu.click(&mut game, 4, 0.5);
+    // Fullbright moves to L; the menu waits for the key and takes no other action from it.
+    menu.click(&mut game, 8, 0.5);
+    assert!(game.host.panel().unwrap().capture_key);
+    game.play(&["KeyL"], Vec::new());
+    assert!(!game.host.panel().unwrap().capture_key);
+    menu.draw(&game, Some("menu-changed"));
+    game.play(&["KeyM"], Vec::new());
+    assert!(!game.host.panel_open());
+
+    let mut again = game.restarted();
+    assert!(again.labels().contains(&"Preset 6".into()));
+    assert_eq!(again.play(&[], Vec::new()), Some(half));
+    assert_eq!(again.play(&["KeyG"], Vec::new()), Some(half));
+    assert_eq!(again.play(&["KeyL"], Vec::new()), None);
 }
 
 /// Button edges outlive the shared button state; losing focus releases them.

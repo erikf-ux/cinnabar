@@ -227,7 +227,7 @@ grants! {
     /// Allows a packet mod's explicit full-block highlights in its render frame.
     #[permission("Block highlights", false)]
     pub block_highlights: bool,
-    /// Allows retained local fullbright lighting, without altering server light data.
+    /// Allows retained local fullbright lighting and brightness, without altering server light data.
     #[permission("Fullbright", false)]
     pub fullbright: bool,
     /// Allows observing and cancelling local sounds and requesting one-shot playback.

@@ -10,6 +10,9 @@ pub(super) struct Environment {
     pub pending_weather: Option<Option<super::cinnabar::extension::environment::Weather>>,
     pub fullbright: bool,
     pub pending_fullbright: Option<bool>,
+    /// Brightness in percent; none keeps the player's setting.
+    pub gamma: Option<f32>,
+    pub pending_gamma: Option<Option<f32>>,
     pub fog_suppression: mod_render::FogSuppression,
     pub pending_fog_suppression: Option<mod_render::FogSuppression>,
     pub hidden_visuals: mod_api::presentation::HiddenVisuals,
@@ -32,6 +35,7 @@ impl Environment {
     pub(super) fn accept(&mut self, transaction: Self, blocked: bool) {
         self.pending_surface_rules = transaction.pending_surface_rules;
         self.pending_fullbright = transaction.pending_fullbright;
+        self.pending_gamma = transaction.pending_gamma;
         self.pending_fog_suppression = transaction.pending_fog_suppression;
         self.pending_hidden_visuals = transaction.pending_hidden_visuals;
         if !blocked {
@@ -51,6 +55,8 @@ impl Environment {
             pending_weather,
             fullbright: _,
             pending_fullbright,
+            gamma: _,
+            pending_gamma,
             fog_suppression: _,
             pending_fog_suppression,
             hidden_visuals: _,
@@ -61,6 +67,7 @@ impl Environment {
         *pending_time = None;
         *pending_weather = None;
         *pending_fullbright = None;
+        *pending_gamma = None;
         *pending_fog_suppression = None;
         *pending_hidden_visuals = None;
         *writes = 0;
@@ -92,6 +99,7 @@ impl Environment {
     /// Drops frame-only staging while retaining successfully published overrides.
     pub fn begin_frame(&mut self) {
         self.pending_fullbright = None;
+        self.pending_gamma = None;
         self.pending_fog_suppression = None;
         self.pending_hidden_visuals = None;
     }
@@ -107,6 +115,9 @@ impl Environment {
         }
         if let Some(enabled) = self.pending_fullbright.take() {
             self.fullbright = enabled;
+        }
+        if let Some(percent) = self.pending_gamma.take() {
+            self.gamma = percent;
         }
         if let Some(hidden) = self.pending_hidden_visuals.take() {
             self.hidden_visuals = hidden;

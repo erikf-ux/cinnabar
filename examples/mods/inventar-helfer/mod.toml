@@ -1,5 +1,5 @@
 id = "inventar_helfer"
-version = "1.0.0"
+version = "1.1.0"
 api = "0.1"
 permissions = ["screen", "items", "keys", "inventory", "settings"]
 templates = ["ui/overlay.json"]

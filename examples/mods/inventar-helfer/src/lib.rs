@@ -1,5 +1,6 @@
 //! Inventar-Helfer: sorts the inventory and chests, rebuilds saved layouts with one click,
-//! moves items with the wheel and by dragging, and zooms.
+//! moves items with the wheel and by dragging, zooms and lights up the dark. A menu switches
+//! each of them.
 //!
 //! Every change to the inventory is a click the game checks like the player's own. What to
 //! click is worked out in [`arrange`] and [`job`]; this file connects them to the game.
@@ -7,6 +8,7 @@
 pub mod arrange;
 pub mod buttons;
 pub mod job;
+pub mod menu;
 pub mod model;
 pub mod presets;
 #[cfg(test)]
@@ -15,12 +17,16 @@ pub mod zoom;
 
 use buttons::{Button, Page, Row, Tone};
 use job::{Job, Progress, Work};
+use menu::{Bind, Menu, Outcome};
 use mod_api::{
     PlayerMod,
     player_mod::{
         ScreenLayout, Stack as HoveredStack,
         cinnabar::{
-            extension::{camera, input, inventory, screen, server_policy, settings as file},
+            extension::{
+                camera, environment, input, inventory, panel, screen, server_policy,
+                settings as file, touch,
+            },
             server_experience::ui::Value,
             session::items,
         },
@@ -43,6 +49,10 @@ const MAX_WHEEL_ITEMS: f32 = 8.0;
 const WIDE: f64 = 92.0;
 const NARROW: f64 = 40.0;
 const MARGIN: f64 = 4.0;
+
+/// The touch buttons, by the names their places are saved under.
+const MENU_BUTTON: &str = "inventar_helfer-menu";
+const ZOOM_BUTTON: &str = "inventar_helfer-zoom";
 
 /// Sorts by the game's own names and creative categories.
 #[derive(Default)]
@@ -111,8 +121,20 @@ struct Helper {
     wheel: f32,
     message_until: Option<f64>,
     zoom: Zoom,
+    /// Zoom kept on by its touch button.
+    zoom_tapped: bool,
+    /// Whether the brightness this mod set is up.
+    lit: bool,
+    menu: Menu,
+    /// The key the open menu waits for.
+    capture: Option<Bind>,
+    /// The menu changed settings that are not in the file yet.
+    unsaved: bool,
     policy: u64,
     zoom_denied: bool,
+    light_denied: bool,
+    /// The player left the brightness permission off.
+    light_refused: bool,
 }
 
 thread_local! {
@@ -175,7 +197,7 @@ fn set(name: &str, value: Value) {
 
 impl Helper {
     fn frame(&mut self) {
-        self.zoom_frame();
+        self.controls_frame();
         if self
             .message_until
             .is_some_and(|end| screen::elapsed_seconds() > end)
@@ -188,32 +210,55 @@ impl Helper {
         }
     }
 
-    fn zoom_frame(&mut self) {
-        let policy = server_policy::revision();
-        if policy != self.policy {
-            self.policy = policy;
-            let policy = server_policy::read();
-            self.zoom_denied = policy.disabled_modules.iter().any(|id| id == "zoom")
-                || policy
-                    .disabled_features
-                    .iter()
-                    .any(|id| id == "cinnabar:zoom");
-        }
+    /// Keys, the menu, zoom and brightness.
+    fn controls_frame(&mut self) {
+        self.read_policy();
+        let keys = &self.settings;
         let selection = input::Selection {
-            keys_pressed: Some(Vec::new()),
-            keys_held: Some(vec![zoom::KEY.to_owned()]),
+            // Choosing a key has to see them all.
+            keys_pressed: self
+                .capture
+                .is_none()
+                .then(|| vec![keys.key_light.clone(), keys.key_menu.clone()]),
+            keys_held: Some(vec![keys.key_zoom.clone()]),
             keys_admitted: Some(Vec::new()),
-            events: false,
+            events: true,
         };
         let Ok(controls) = input::read_selected_controls(&selection) else {
             return;
         };
-        if !controls.focused || !controls.gameplay || self.zoom_denied {
+        let taps = touch::read_presses().unwrap_or_default();
+        let tapped = |id: &str| taps.iter().any(|tap| tap == id);
+        let playing = controls.focused && controls.gameplay;
+        let pressed = |key: &str| controls.keys_pressed.iter().any(|pressed| pressed == key);
+        // A slider being dragged changes every frame; the file waits until it rests.
+        if self.unsaved && controls.events.is_empty() {
+            self.unsaved = false;
+            self.save();
+        }
+        if controls.panel_open {
+            self.menu_frame(&controls);
+        } else {
+            self.capture = None;
+            if playing && (pressed(&self.settings.key_menu) || tapped(MENU_BUTTON)) {
+                self.show_menu();
+                let _ = panel::open();
+            } else if playing && pressed(&self.settings.key_light) {
+                self.settings.light = !self.settings.light;
+                self.save();
+            }
+        }
+        if tapped(ZOOM_BUTTON) {
+            self.zoom_tapped = !self.zoom_tapped;
+        }
+        self.light();
+        if !playing || self.zoom_denied || !self.settings.zoom {
             self.zoom.reset();
             return;
         }
         let held = !controls.keys_held.is_empty();
-        if !held && self.zoom.is_idle() {
+        let zoomed = held || self.zoom_tapped;
+        if !zoomed && self.zoom.is_idle() {
             return;
         }
         let notches = if held {
@@ -221,9 +266,120 @@ impl Helper {
         } else {
             0.0
         };
-        if let Some(scale) = self.zoom.frame(held, notches, controls.seconds) {
+        let level = self.settings.zoom_level;
+        if let Some(scale) = self.zoom.frame(zoomed, level, notches, controls.seconds) {
             let _ = camera::set_view_scale(scale, scale);
         }
+    }
+
+    /// Follows what the server forbids; the player's own switches stay as they are.
+    fn read_policy(&mut self) {
+        let revision = server_policy::revision();
+        if revision == self.policy {
+            return;
+        }
+        self.policy = revision;
+        let policy = server_policy::read();
+        let denied = |name: &str| {
+            let feature = format!("cinnabar:{name}");
+            policy.disabled_modules.iter().any(|id| id == name)
+                || policy.disabled_features.contains(&feature)
+        };
+        self.zoom_denied = denied("zoom");
+        self.light_denied = denied("fullbright") || denied("gamma");
+    }
+
+    /// Shows the chosen brightness, or gives the game's own back once.
+    fn light(&mut self) {
+        let wanted = self.settings.light && !self.light_denied;
+        if wanted {
+            // Set every frame: another dimension starts without it.
+            self.lit = environment::set_gamma(Some(self.settings.gamma)).is_ok();
+            self.light_refused = !self.lit;
+        } else if self.lit {
+            let _ = environment::set_gamma(None);
+            self.lit = false;
+        }
+    }
+
+    /// Answers the open menu's clicks and the key it waits for.
+    fn menu_frame(&mut self, controls: &input::Controls) {
+        let mut changed = false;
+        if let Some(bind) = self.capture
+            && let Some(key) = controls
+                .keys_pressed
+                .iter()
+                .find(|key| !key.starts_with("Mouse"))
+        {
+            menu::rebind(&mut self.settings, bind, key);
+            self.capture = None;
+            changed = true;
+        } else if controls.keys_pressed.contains(&self.settings.key_menu)
+            && !input::read_native_editing().unwrap_or(false)
+        {
+            let _ = panel::close();
+            return;
+        }
+        for event in &controls.events {
+            match menu::change(&mut self.settings, &event.id, event.value) {
+                Outcome::Changed => {
+                    self.capture = None;
+                    changed = true;
+                }
+                Outcome::Capture(bind) => {
+                    self.capture = Some(bind);
+                    self.show_menu();
+                }
+                Outcome::Nothing => {}
+            }
+        }
+        if changed {
+            self.unsaved = true;
+            self.offer();
+            self.show_menu();
+        }
+    }
+
+    fn show_menu(&mut self) {
+        let note = if self.capture.is_some() {
+            "Neue Taste drücken, Esc bricht ab"
+        } else if self.light_denied {
+            "Dieser Server erlaubt kein Fullbright"
+        } else if self.zoom_denied {
+            "Dieser Server erlaubt keinen Zoom"
+        } else if self.light_refused {
+            "Fullbright braucht sein Recht: Settings, Mods"
+        } else {
+            "Esc schließt das Menü"
+        };
+        let content = self.menu.content(&self.settings, self.capture, note);
+        let _ = panel::set_content(&content);
+    }
+
+    /// Puts up the buttons and claims that belong to the switched-on features.
+    fn offer(&mut self) {
+        let overlay = self
+            .settings
+            .buttons
+            .then_some(declared::templates::OVERLAY);
+        let _ = screen::set_overlay(overlay);
+        // The wheel must not also change the hotbar slot while zooming.
+        let zoom = self.settings.zoom;
+        let claim = zoom.then(|| self.settings.key_zoom.clone());
+        let _ = input::reserve_scroll(&Vec::from_iter(claim));
+        self.zoom_tapped &= zoom;
+        let button = |id: &str, label: &str, y| touch::Button {
+            id: id.to_owned(),
+            label: label.to_owned(),
+            anchor: touch::Anchor::Left,
+            offset: touch::Point { x: 4.0, y },
+            size: touch::Point { x: 40.0, y: 20.0 },
+        };
+        let mut buttons = vec![button(MENU_BUTTON, "Menü", -40.0)];
+        if zoom {
+            buttons.push(button(ZOOM_BUTTON, "Zoom", -16.0));
+        }
+        let _ = touch::set_buttons(&buttons);
     }
 
     fn inventory_frame(&mut self) {
@@ -233,7 +389,7 @@ impl Helper {
             let at = pointer.slot.map(slot);
             if pointer.primary_held && pointer.shift {
                 // The game already moved the slot the drag began on.
-                if self.dragging && at.is_some() && at != self.dragged {
+                if self.settings.drag && self.dragging && at.is_some() && at != self.dragged {
                     dropped_on = at;
                 }
                 self.dragging = true;
@@ -242,7 +398,7 @@ impl Helper {
                 self.dragging = false;
                 self.dragged = None;
             }
-            if at.is_some() && !pointer.ctrl {
+            if self.settings.wheel && at.is_some() && !pointer.ctrl {
                 self.wheel = (self.wheel + pointer.wheel).clamp(-MAX_WHEEL_ITEMS, MAX_WHEEL_ITEMS);
             } else {
                 self.wheel = 0.0;
@@ -499,11 +655,9 @@ impl PlayerMod for InventarHelfer {
         helper(|helper| {
             helper.settings =
                 file::load().map_or_else(|_| Settings::default(), |json| Settings::parse(&json));
-            let _ = screen::set_overlay(Some(declared::templates::OVERLAY));
+            helper.offer();
             set("#status", Value::Text(String::new()));
             set("#status_visible", Value::Boolean(false));
-            // The wheel must not also change the hotbar slot while zooming.
-            let _ = input::reserve_scroll(&[zoom::KEY.to_owned()]);
             helper.draw();
         });
     }

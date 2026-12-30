@@ -87,6 +87,20 @@ set-fullbright: func(enabled: bool) -> result<_, string>;
 
 Retained local lighting override; requires the separate fullbright grant.
 
+<a id="set-gamma"></a>
+
+### `set-gamma`
+
+```wit
+set-gamma: func(percent: option<f32>) -> result<_, string>;
+```
+
+Retained local brightness in percent, replacing the player's Brightness setting while
+set; none restores it. The setting itself reaches 100; up to `MAX_GAMMA_PERCENT` the
+same gamma step brightens further, until unlit places look fully lit. Night vision and
+the light's colour keep working. The highest value of all mods counts. Requires the
+separate fullbright grant.
+
 <a id="set-fog-suppression"></a>
 
 ### `set-fog-suppression`
