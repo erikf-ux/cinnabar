@@ -10,7 +10,7 @@ Ziehen wie bei Mouse Tweaks, dazu Zoom, Fullbright und ein Menü für alles.
 | **Nach Art / Name / Menge** | Wechselt die Reihenfolge. |
 | **Alles rein**, **Passendes rein**, **Alles raus** | Verschiebt zwischen Hauptinventar und Kiste. „Passendes“ ist, was schon in der Kiste liegt. |
 | **+ Preset** | Merkt sich, welches Item in welchem Slot liegt, auch in der Schnellleiste. |
-| Klick auf ein Preset | Räumt das Inventar so ein. Fehlt ein Werkzeug, kommt das beste gleicher Art. Der Rest wird in freie Slots sortiert. |
+| Klick auf ein Preset | Räumt das Inventar nach Typ so ein (siehe unten). Der Rest wird in freie Slots sortiert. |
 | **Bearbeiten** | Preset neu speichern, umbenennen oder löschen. |
 | Mausrad über einem Slot | Runter schiebt einzelne Items weg, hoch holt sie her. |
 | Umschalt halten und ziehen | Verschiebt alle Stapel, über die der Zeiger fährt. |
@@ -23,6 +23,11 @@ Fullbright (0 bis 1500 %), die Zoomstärke, die Reihenfolge beim Sortieren und d
 Fullbright, Zoom und Menü. Alles gilt sofort und bleibt nach einem Neustart. Bei
 Touch-Steuerung gibt es links die Knöpfe „Menü“ und „Zoom“. Verbietet ein Server Zoom oder
 Fullbright, bleibt es dort aus.
+
+Presets gehen nach dem Typ, nicht nach dem genauen Item. Farbe und Holzart sind egal: In den
+Slot für Wolle kommt der größte Stapel Wolle. Von Schwertern, Werkzeugen und Rüstung kommt das
+beste Material in den Slot. Fehlt ein Baublock, ein Essen oder ein Bogen ganz, springt ein
+anderer Baublock, anderes Essen oder die Armbrust ein. Verzauberungen kennt die Mod nicht.
 
 Ein zweiter Klick auf einen Knopf bricht laufendes Sortieren ab. Die Mod braucht eine
 Cinnabar-Version mit `inventory.press-slot`, `environment.set-gamma` und eingebetteten

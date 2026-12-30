@@ -11,6 +11,7 @@ pub mod job;
 pub mod menu;
 pub mod model;
 pub mod presets;
+pub mod sorts;
 #[cfg(test)]
 mod testing;
 pub mod zoom;

@@ -3,6 +3,7 @@
 
 use crate::model::{Key, Slot, Stack, View};
 use crate::presets::Preset;
+use crate::sorts::{Sort, sort, usage};
 use std::{cmp::Reverse, collections::BTreeMap};
 
 /// The content one slot should end up with.
@@ -81,48 +82,60 @@ fn fill(slots: &[Slot], stacks: Vec<(u32, u16)>) -> Target {
     slots.iter().map(|slot| (*slot, stacks.next())).collect()
 }
 
-/// The player's inventory laid out as `preset` says. A slot whose exact item is missing takes
-/// another tool or armor piece of the same sort, best first. What the preset does not place is
-/// sorted into the slots it leaves free, the main inventory before the hotbar.
+/// The player's inventory laid out as `preset` says, by what each item is rather than by the
+/// exact one: any wool fills a wool slot, and the best sword goes where a sword was. A slot with
+/// nothing of its sort takes something of the same use. What the preset does not place is sorted
+/// into the slots it leaves free, the main inventory before the hotbar.
 pub fn preset(view: &View, preset: &Preset, order: &dyn Order) -> Target {
     let area: Vec<_> = (0..crate::model::PLAYER_SLOTS).map(Slot::Player).collect();
     let slots = movable(view, &area);
     let mut piles = piles(view, &slots, order);
-    let wanted: Vec<(Slot, &Key)> = slots
+    let sorts: Vec<Sort> = piles
         .iter()
-        .filter_map(|slot| {
-            let Slot::Player(index) = *slot else {
-                return None;
-            };
-            Some((*slot, preset.item(index)?))
-        })
+        .map(|pile| sort(&pile.key.identifier))
         .collect();
-    let mut target: Target = slots.iter().map(|slot| (*slot, None)).collect();
-    for (slot, key) in &wanted {
-        let pile = piles
-            .iter_mut()
-            .filter(|pile| pile.key == *(*key) && !pile.counts.is_empty())
-            .min_by_key(|pile| (Reverse(pile.counts[0]), pile.kind));
-        if let Some(pile) = pile {
-            target.insert(*slot, Some((pile.kind, pile.counts.remove(0))));
+    let mut wanted: BTreeMap<String, Vec<Wanted>> = BTreeMap::new();
+    for slot in &slots {
+        if let Slot::Player(index) = *slot
+            && let Some(key) = preset.item(index)
+        {
+            let Sort { name, tier } = sort(&key.identifier);
+            wanted.entry(name).or_default().push((*slot, key, tier));
         }
     }
-    for (slot, key) in &wanted {
-        let Some(family) = gear(&key.identifier).filter(|_| target[slot].is_none()) else {
+    let mut target: Target = slots.iter().map(|slot| (*slot, None)).collect();
+    let mut missing = Vec::new();
+    for (name, slots) in &mut wanted {
+        let of_sort = |index: usize| sorts[index].name == *name;
+        if !(0..piles.len()).any(of_sort) {
+            missing.push((usage(name), slots.clone()));
             continue;
-        };
-        let pile = piles
-            .iter_mut()
-            .filter(|pile| {
-                !pile.counts.is_empty()
-                    && gear(&pile.key.identifier).is_some_and(|other| other.0 == family.0)
-            })
-            .min_by_key(|pile| {
-                let tier = gear(&pile.key.identifier).map_or(0, |gear| gear.1);
-                (Reverse(tier), pile.kind)
+        }
+        // The slot that held the best keeps getting the best.
+        slots.sort_by_key(|(slot, _, tier)| (Reverse(*tier), *slot));
+        let mut stacks = take(&mut piles, slots, |index| {
+            of_sort(index).then_some(sorts[index].tier)
+        });
+        if slots[0].2.is_none() {
+            // Among equals the saved item goes back to its own slot.
+            slots.retain(|(slot, key, _)| {
+                let own = stacks.iter().position(|(own, _)| own == *key);
+                if let Some(own) = own {
+                    target.insert(*slot, Some(stacks.remove(own).1));
+                }
+                own.is_none()
             });
-        if let Some(pile) = pile {
-            target.insert(*slot, Some((pile.kind, pile.counts.remove(0))));
+        }
+        for ((slot, ..), (_, stack)) in slots.iter().zip(stacks) {
+            target.insert(*slot, Some(stack));
+        }
+    }
+    for (use_, slots) in missing {
+        let stacks = take(&mut piles, &slots, |index| {
+            (use_.is_some() && usage(&sorts[index].name) == use_).then_some(None)
+        });
+        for ((slot, ..), (_, stack)) in slots.iter().zip(stacks) {
+            target.insert(*slot, Some(stack));
         }
     }
     let rest: Vec<_> = piles
@@ -137,42 +150,40 @@ pub fn preset(view: &View, preset: &Preset, order: &dyn Order) -> Target {
         .filter(|slot| target[slot].is_none())
         .collect();
     free.sort_by_key(|slot| {
-        let missing = wanted.iter().any(|(wanted, _)| wanted == slot);
+        let missing = matches!(*slot, Slot::Player(index) if preset.item(index).is_some());
         (missing, hotbar(*slot), *slot)
     });
     target.extend(fill(&free, rest));
     target
 }
 
-/// A tool's or armor piece's sort and how good its material is.
-fn gear(identifier: &str) -> Option<(&str, u8)> {
-    const SORTS: [&str; 10] = [
-        "sword",
-        "pickaxe",
-        "axe",
-        "shovel",
-        "hoe",
-        "spear",
-        "helmet",
-        "chestplate",
-        "leggings",
-        "boots",
-    ];
-    const MATERIALS: [&str; 9] = [
-        "wooden",
-        "leather",
-        "golden",
-        "stone",
-        "copper",
-        "chainmail",
-        "iron",
-        "diamond",
-        "netherite",
-    ];
-    let name = identifier.strip_prefix("minecraft:")?;
-    let (material, sort) = name.rsplit_once('_')?;
-    let tier = MATERIALS.iter().position(|known| *known == material)?;
-    SORTS.contains(&sort).then_some((sort, tier as u8))
+/// A slot of a preset: the item saved in it and how good that was.
+type Wanted<'a> = (Slot, &'a Key, Option<u8>);
+
+/// Takes a stack for every slot in `slots` out of `piles`: of those `quality` accepts the best,
+/// then the largest, then one the preset knows.
+fn take(
+    piles: &mut [Pile],
+    slots: &[Wanted],
+    quality: impl Fn(usize) -> Option<Option<u8>>,
+) -> Vec<(Key, (u32, u16))> {
+    let mut stacks = Vec::new();
+    for _ in slots {
+        let best = (0..piles.len())
+            .filter(|index| !piles[*index].counts.is_empty())
+            .filter_map(|index| Some((index, quality(index)?)))
+            .min_by_key(|(index, tier)| {
+                let pile = &piles[*index];
+                let known = slots.iter().any(|(_, key, _)| **key == pile.key);
+                (Reverse(*tier), Reverse(pile.counts[0]), !known, pile.kind)
+            });
+        let Some((index, _)) = best else {
+            break;
+        };
+        let pile = &mut piles[index];
+        stacks.push((pile.key.clone(), (pile.kind, pile.counts.remove(0))));
+    }
+    stacks
 }
 
 /// No click brings the screen closer to its target.
