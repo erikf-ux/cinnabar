@@ -1,28 +1,45 @@
 //! Builds the launcher presentation from the active menu and account state.
 
-use {super::*, launcher::menu::auth::AuthState, launcher::menu::view::MenuView};
+use {
+    super::*,
+    launcher::menu::auth::AuthState,
+    launcher::menu::view::{MenuView, SettingsInteraction, matching_friend_worlds},
+};
 
 impl MenuRuntime {
+    /// The sign-in state screens show, which placeholder accounts present as signed in.
+    fn presented_auth(&self) -> std::borrow::Cow<'_, AuthState> {
+        if self.account.presentation_accounts {
+            std::borrow::Cow::Borrowed(&AuthState::Authenticated)
+        } else {
+            self.current_auth()
+        }
+    }
+
+    /// The friend worlds matching `query` that the Social drawer shows, so focus and joins agree.
+    pub(super) fn social_friend_worlds(
+        &self,
+        query: &str,
+    ) -> impl Iterator<Item = (u64, &MenuFriendCard)> {
+        matching_friend_worlds(&self.catalog.friends, &self.presented_auth(), query)
+    }
+
     /// Presents current interaction state while retaining each owner's published list storage.
     pub fn view(&self) -> MenuView {
         #[cfg(feature = "developer-control")]
         if let Some(view) = self.fixture_view() {
             return view;
         }
-        let auth_state = self.current_auth().into_owned();
+        let auth_state = self.current_auth();
         let catalog_loading = self.external.is_none()
             && (matches!(
-                &auth_state,
+                auth_state.as_ref(),
                 AuthState::Checking
                     | AuthState::AwaitingCode { .. }
                     | AuthState::AwaitingXboxSignup { .. }
-            ) || (auth_state == AuthState::Authenticated
+            ) || (*auth_state == AuthState::Authenticated
                 && (!self.catalog.catalog_started || self.catalog.catalog.is_running())));
-        let auth_state = if self.account.presentation_accounts {
-            AuthState::Authenticated
-        } else {
-            auth_state
-        };
+        let auth_state = self.presented_auth().into_owned();
         MenuView {
             updates: launcher_host::lifecycle::update::view(),
             visible: self.nav.visible,
@@ -45,6 +62,7 @@ impl MenuRuntime {
             friend_query: self.text.friend_query.as_str().to_owned(),
             settings_query: self.text.settings_query.as_str().to_owned(),
             storage_query: self.text.storage_query.as_str().to_owned(),
+            setting_value: self.text.setting_value.as_str().to_owned(),
             caret: self.caret(),
             name: self.text.name.as_str().to_owned(),
             address: self.text.address.as_str().to_owned(),
@@ -105,7 +123,10 @@ impl MenuRuntime {
             editing: self.text.editing,
             local_worlds: self.worlds.local_worlds.clone(),
             local: self.local_view(),
-            settings: self.preferences.settings,
+            settings: SettingsInteraction {
+                undo: self.preferences.undo.as_ref().map(|undo| undo.reset),
+                ..self.preferences.settings
+            },
             settings_options: std::sync::Arc::clone(&self.preferences.settings_options),
             storage: std::sync::Arc::clone(&self.preferences.storage),
             settings_transfer: self.preferences.transfer.view(),

@@ -36,6 +36,7 @@ mod presence_targets;
 mod reconnect;
 mod renderer;
 mod replays;
+mod restart;
 mod saved_servers;
 pub mod screen_focus;
 #[cfg(test)]
@@ -188,6 +189,8 @@ struct MenuPreferences {
     settings_apply: bool,
     /// Stored choices beneath session-only overrides, restored before saving preferences.
     session_overrides: Vec<launcher::menu::settings_options::OptionPreference>,
+    /// The last reset, until the player answers its offer to undo or leaves Settings.
+    undo: Option<settings_options::UndoableReset>,
     /// A developer controller is driving: hotkey toggles stay in memory.
     transient_toggles: bool,
     touch_layout: touch_layout::TouchLayoutMenu,
@@ -265,7 +268,9 @@ impl MenuRuntime {
         self.nav.visible
             && match self.nav.screen {
                 MenuScreen::Pause | MenuScreen::Death | MenuScreen::Invite => false,
-                MenuScreen::Settings | MenuScreen::DressingRoom => !self.over_world(),
+                MenuScreen::Settings | MenuScreen::DressingRoom | MenuScreen::Friends => {
+                    !self.over_world()
+                }
                 _ => true,
             }
     }
@@ -487,6 +492,7 @@ impl MenuRuntime {
                     | MenuAction::PlayCatalog(_)
                     | MenuAction::PlayRealm(_)
                     | MenuAction::PlayFriend(_)
+                    | MenuAction::JoinSocialFriend(_)
                     | MenuAction::PlayLocalWorld(_)
                     | MenuAction::LocalWorld(_)
             )
@@ -503,7 +509,7 @@ impl MenuRuntime {
         }
         match action.text_field() {
             Some(field) => self.focus_field(field),
-            None => self.text.field = None,
+            None => self.leave_field(),
         }
         self.nav.pressed = Some(action);
         self.message = None;
@@ -687,6 +693,19 @@ impl MenuRuntime {
                     }
                 }
             }
+            MenuAction::JoinSocialFriend(xuid) => {
+                let address = self
+                    .social_friend_worlds("")
+                    .find(|(listed, _)| *listed == xuid)
+                    .map(|(_, friend)| {
+                        format!("{}{}", launcher::menu::FRIEND_ADDRESS_PREFIX, friend.xuid)
+                    });
+                if self.nav.screen == MenuScreen::Friends
+                    && let Some(address) = address
+                {
+                    self.request_connect(address);
+                }
+            }
             MenuAction::AddName
             | MenuAction::AddAddress
             | MenuAction::AddPort
@@ -729,6 +748,11 @@ impl MenuRuntime {
             MenuAction::PauseSettings => {
                 self.enter(MenuScreen::Settings);
             }
+            MenuAction::SocialSettings => {
+                use launcher::menu::settings_sections::SettingSection;
+                self.enter(MenuScreen::Settings);
+                self.activate_settings_section(SettingSection::Discord.definition().index);
+            }
             MenuAction::EditSaved(index) => {
                 if let Some(server) = self.catalog.servers.get(index) {
                     self.text.name.set_text(&server.name);
@@ -743,6 +767,7 @@ impl MenuRuntime {
             MenuAction::SettingsStorage(action) => self.activate_storage(action),
             MenuAction::SettingsSupport(action) => self.activate_support(action),
             MenuAction::SettingsTransfer(action) => self.activate_settings_transfer(action),
+            MenuAction::SettingsRestart(action) => self.activate_restart(action),
             MenuAction::SettingsSection(section) => self.activate_settings_section(section),
             MenuAction::SettingsSearchSection(section) => {
                 self.focus_pointer(MenuAction::SettingsSection(section));
@@ -759,18 +784,19 @@ impl MenuRuntime {
             | MenuAction::ClearSettingsSearch
             | MenuAction::SettingsFullscreen(_)
             | MenuAction::SettingsOption(..)
+            | MenuAction::SettingsValue(_)
             | MenuAction::SettingsVideoPreset(_)
             | MenuAction::SettingsLanguage(_)
             | MenuAction::SettingsDropdown(_)
             | MenuAction::SettingsResetBindings(_)
             | MenuAction::SettingsResetGroup(_)
             | MenuAction::SettingsConfirmResetGroup(_)
+            | MenuAction::SettingsUndoReset(_)
             | MenuAction::SettingsConfirmResetBindings(_)
             | MenuAction::SettingsKey(_)
             | MenuAction::SettingsResetKey(_)
             | MenuAction::SettingsMacroCommand(_)
             | MenuAction::SettingsResetChat
-            | MenuAction::SettingsAdvancedGraphics
             | MenuAction::TouchLayout(_)
             | MenuAction::EditTouchControls) => self.activate_settings(action),
             MenuAction::Respawn => {

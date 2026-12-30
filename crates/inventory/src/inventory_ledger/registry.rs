@@ -125,9 +125,9 @@ impl PlayerInventoryLedger {
         self.refold();
     }
 
-    /// Checks item compatibility and the settled identities needed for a new merge. Both cells may
-    /// carry one server ID, as when an answer gives it to both halves of a split: requests name
-    /// the cells.
+    /// Checks item compatibility and the settled identities needed for a new merge. Equal IDs do
+    /// not prevent one: a server may give identical stacks or both halves of a split the same ID,
+    /// and a request names each stack by its slot as well.
     pub(super) fn occupied_stack_relation(
         &self,
         source: &Held,

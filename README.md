@@ -44,7 +44,7 @@ Linux downloads include x86_64 and Raspberry Pi Linux (64-bit ARM). Raspberry Pi
 The release notes explain how to open unsigned builds.
 No sound? See [docs/audio-troubleshooting.md](docs/audio-troubleshooting.md).
 
-On Windows, choose **Settings → Video → Display → Advanced → Graphics API → OpenGL** and restart to try
+On Windows, choose **Settings → Video → Display → Graphics API → OpenGL** and restart to try
 desktop OpenGL 4.3 or newer. Auto keeps the existing platform defaults. If the driver lacks
 required features, the saved choice falls back to Auto on startup. Set `WGPU_BACKEND=gl`
 to require OpenGL for a launch and report any startup failure instead.
@@ -145,6 +145,9 @@ your change affects:
 ```sh
 cargo run -p devtool --locked -- verify-affected --base origin/main
 ```
+
+The `Review record` check stays red until a maintainer reviews your latest commit. That is expected,
+and you don't need to do anything about it.
 
 Contributor rules are in [AGENTS.md](AGENTS.md) and [docs/agents/](docs/agents/).
 
