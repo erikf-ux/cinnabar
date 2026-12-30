@@ -57,11 +57,13 @@ impl Job {
         }
     }
 
-    /// Makes this frame's clicks on the screen as `view` shows it.
+    /// Makes this frame's clicks on the screen as `view` shows it. `may` says whether another
+    /// one is allowed after so many.
     pub fn step(
         &mut self,
         view: &View,
         order: &dyn Order,
+        may: &dyn Fn(usize) -> bool,
         press: &mut dyn FnMut(Slot, Press) -> bool,
     ) -> Progress {
         if let Some(before) = &self.before {
@@ -95,6 +97,9 @@ impl Job {
         }
         let mut next = view.clone();
         for made in 0..CLICKS_PER_FRAME {
+            if !may(made) {
+                break;
+            }
             let (slot, how) = match self.next(&next, order) {
                 Ok(Some(click)) => click,
                 Ok(None) if made == 0 => return Progress::Done,

@@ -64,7 +64,7 @@ impl Game {
             self.answer = self.answer.saturating_sub(1);
             let view = self.view.clone();
             let mut clicks = Vec::new();
-            let progress = job.step(&view, &ByName, &mut |slot, press| {
+            let progress = job.step(&view, &ByName, &|_| true, &mut |slot, press| {
                 clicks.push((slot, press));
                 true
             });

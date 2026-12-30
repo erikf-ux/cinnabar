@@ -71,12 +71,17 @@ pub const MIN_ZOOM: f32 = 1.5;
 /// The strongest zoom the camera interface allows.
 pub const MAX_ZOOM: f32 = 10.0;
 
+/// Sorting clicks in a second; the fastest setting has no limit of its own.
+pub const MIN_SPEED: f32 = 2.0;
+pub const MAX_SPEED: f32 = 40.0;
+
 /// Everything the player chose. Files of older versions lack the newer fields.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub sort_by: SortBy,
     pub presets: Vec<Preset>,
+    pub speed: f32,
     /// Fullbright, and how bright it is in percent.
     pub light: bool,
     pub gamma: f32,
@@ -97,6 +102,7 @@ impl Default for Settings {
         Self {
             sort_by: SortBy::default(),
             presets: Vec::new(),
+            speed: MAX_SPEED,
             light: false,
             gamma: MAX_GAMMA,
             zoom: true,
@@ -116,6 +122,7 @@ impl Settings {
     pub fn parse(json: &str) -> Self {
         let mut settings: Self = serde_json::from_str(json).unwrap_or_default();
         settings.presets.truncate(MAX_PRESETS);
+        settings.speed = settings.speed.clamp(MIN_SPEED, MAX_SPEED);
         settings.gamma = settings.gamma.clamp(0.0, MAX_GAMMA);
         settings.zoom_level = settings.zoom_level.clamp(MIN_ZOOM, MAX_ZOOM);
         settings

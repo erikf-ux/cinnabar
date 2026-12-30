@@ -18,14 +18,14 @@ pub mod zoom;
 
 use buttons::{Button, Page, Row, Tone};
 use job::{Job, Progress, Work};
-use menu::{Bind, Menu, Outcome};
+use menu::{Bind, Outcome};
 use mod_api::{
     PlayerMod,
     player_mod::{
         ScreenLayout, Stack as HoveredStack,
         cinnabar::{
             extension::{
-                camera, environment, input, inventory, panel, screen, server_policy,
+                budget, camera, environment, input, inventory, panel, screen, server_policy,
                 settings as file, touch,
             },
             server_experience::ui::Value,
@@ -34,7 +34,7 @@ use mod_api::{
     },
 };
 use model::{Key, Press, Slot, Stack, View};
-use presets::{MAX_PRESETS, Preset, Settings, SortBy};
+use presets::{MAX_PRESETS, MAX_SPEED, Preset, Settings, SortBy};
 use std::{cell::RefCell, collections::BTreeMap};
 use zoom::Zoom;
 
@@ -116,6 +116,8 @@ struct Helper {
     /// A button or key waiting for the next frame, which has the time to answer it.
     asked: Option<Button>,
     job: Option<Job>,
+    /// When a slowed-down job may click again.
+    next_click: f64,
     /// The slot a Shift drag last came over.
     dragged: Option<Slot>,
     dragging: bool,
@@ -126,7 +128,6 @@ struct Helper {
     zoom_tapped: bool,
     /// Whether the brightness this mod set is up.
     lit: bool,
-    menu: Menu,
     /// The key the open menu waits for.
     capture: Option<Bind>,
     /// The menu changed settings that are not in the file yet.
@@ -353,8 +354,7 @@ impl Helper {
         } else {
             "Esc schließt das Menü"
         };
-        let content = self.menu.content(&self.settings, self.capture, note);
-        let _ = panel::set_content(&content);
+        let _ = panel::update_content(&menu::update(&self.settings, self.capture, note));
     }
 
     /// Puts up the buttons and claims that belong to the switched-on features.
@@ -443,7 +443,23 @@ impl Helper {
         let Some(job) = &mut self.job else {
             return;
         };
-        match job.step(view, &self.names, &mut press) {
+        // The wheel moves what the hand asks for; only sorting and sending keep a pace.
+        let speed = self.settings.speed;
+        let paced = speed < MAX_SPEED && !matches!(job.work, Work::Script(_));
+        let now = screen::elapsed_seconds();
+        let due = !paced || now >= self.next_click;
+        let start = budget::remaining_fuel();
+        // A second click has to fit into what the first left of the frame's allowance.
+        let may = |made| match made {
+            0 => due,
+            _ => !paced && budget::remaining_fuel() > (start - budget::remaining_fuel()) * 2,
+        };
+        let next_click = &mut self.next_click;
+        let progress = job.step(view, &self.names, &may, &mut |slot, how| {
+            *next_click = now + 1.0 / f64::from(speed);
+            press(slot, how)
+        });
+        match progress {
             Progress::Working => {}
             Progress::Done => self.job = None,
             Progress::GaveUp => {
@@ -657,6 +673,8 @@ impl PlayerMod for InventarHelfer {
             helper.settings =
                 file::load().map_or_else(|_| Settings::default(), |json| Settings::parse(&json));
             helper.offer();
+            // The drawing is long; it goes over once, where there is time.
+            let _ = panel::set_content(&menu::content(&helper.settings));
             set("#status", Value::Text(String::new()));
             set("#status_visible", Value::Boolean(false));
             helper.draw();

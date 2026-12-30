@@ -1,6 +1,6 @@
 //! The menu that opens in the game: every feature with its switch, slider or key.
 
-use crate::presets::{MAX_GAMMA, MAX_ZOOM, MIN_ZOOM, Settings};
+use crate::presets::{MAX_GAMMA, MAX_SPEED, MAX_ZOOM, MIN_SPEED, MIN_ZOOM, Settings};
 use serde_json::{Value, json};
 
 /// The keys a player can change here, by the control that shows them.
@@ -51,7 +51,7 @@ enum Item {
     Gap,
 }
 
-const ITEMS: [Item; 14] = [
+const ITEMS: [Item; 15] = [
     Item::Switch("light", "Fullbright", |s| &mut s.light),
     Item::Slider(
         "gamma",
@@ -74,6 +74,13 @@ const ITEMS: [Item; 14] = [
     Item::Switch("wheel", "Mausrad bewegt Items", |s| &mut s.wheel),
     Item::Switch("drag", "Umschalt und ziehen", |s| &mut s.drag),
     Item::Order,
+    Item::Slider(
+        "speed",
+        "Sortiertempo",
+        |s| &mut s.speed,
+        [MIN_SPEED, MAX_SPEED, 1.0],
+        " /s",
+    ),
     Item::Gap,
     Item::Key("key_light", "Taste Fullbright", Bind::Light),
     Item::Key("key_zoom", "Taste Zoom", Bind::Zoom),
@@ -259,64 +266,90 @@ fn key(settings: &mut Settings, bind: Bind) -> &mut String {
     }
 }
 
-/// The drawing, made once and kept as text.
-pub struct Menu {
-    document: String,
-}
-
-impl Default for Menu {
-    fn default() -> Self {
-        Self {
-            document: document(),
-        }
-    }
-}
-
-impl Menu {
-    /// The menu as the game takes it, with the values of `settings`. `capture` is the key being
-    /// chosen, `note` the line at the bottom.
-    pub fn content(&self, settings: &Settings, capture: Option<Bind>, note: &str) -> String {
-        let mut settings = settings.clone();
-        let mut controls = Vec::new();
-        let mut bindings = json!({"#note": note});
-        for item in &ITEMS {
-            let chip = format!("#chip_{}", controls.len());
-            controls.push(match *item {
-                Item::Gap => continue,
-                Item::Switch(id, label, value) => {
-                    json!({"kind": "toggle", "id": id, "label": label, "value": *value(&mut settings)})
-                }
-                Item::Slider(id, label, value, [min, max, step], unit) => {
-                    let value = *value(&mut settings);
-                    bindings[chip] = format!("{value}{unit}").replace('.', ",").into();
-                    json!({"kind": "slider", "id": id, "label": label, "value": value,
-                        "min": min, "max": max, "step": step})
-                }
-                Item::Order => {
-                    bindings[chip] = settings.sort_by.label().into();
-                    json!({"kind": "button", "id": "order", "label": "Sortieren"})
-                }
-                Item::Key(id, label, bind) => {
-                    bindings[chip] = if capture == Some(bind) {
-                        "Taste?".into()
-                    } else {
-                        key_name(key(&mut settings, bind)).into()
-                    };
-                    json!({"kind": "button", "id": id, "label": label})
-                }
-            });
-        }
-        json!({
-            "surface": {"screen": "inventar_helfer_menu.root", "document": self.document,
-                "bindings": bindings},
-            "reference_size": [WIDTH + 12.0, height() + 12.0],
-            "controls": controls,
-            "widget_colors": {"surface": RAISED, "accent": LIT},
-            // Escape first gives up choosing a key, then closes the menu.
-            "capture_key": capture.is_some(),
+/// The whole menu as the game takes it once; [`update`] keeps it current.
+pub fn content(settings: &Settings) -> String {
+    let mut settings = light_copy(settings);
+    let controls: Vec<Value> = ITEMS
+        .iter()
+        .filter_map(|item| match *item {
+            Item::Gap => None,
+            Item::Switch(id, label, value) => Some(json!({"kind": "toggle", "id": id,
+                "label": label, "value": *value(&mut settings)})),
+            Item::Slider(id, label, value, [min, max, step], _) => {
+                Some(json!({"kind": "slider", "id": id, "label": label,
+                    "value": *value(&mut settings), "min": min, "max": max, "step": step}))
+            }
+            Item::Order => Some(json!({"kind": "button", "id": "order", "label": "Sortieren"})),
+            Item::Key(id, label, _) => Some(json!({"kind": "button", "id": id, "label": label})),
         })
-        .to_string()
+        .collect();
+    json!({
+        "surface": {"screen": "inventar_helfer_menu.root", "document": document(),
+            "bindings": bindings(&mut settings, None, "")},
+        "reference_size": [WIDTH + 12.0, height() + 12.0],
+        "controls": controls,
+        "widget_colors": {"surface": RAISED, "accent": LIT},
+    })
+    .to_string()
+}
+
+/// The values of `settings` for the menu the game already has. `capture` is the key being
+/// chosen, `note` the line at the bottom.
+pub fn update(settings: &Settings, capture: Option<Bind>, note: &str) -> String {
+    let mut settings = light_copy(settings);
+    let mut values = Vec::new();
+    let controls = ITEMS.iter().filter(|item| !matches!(item, Item::Gap));
+    for (index, item) in controls.enumerate() {
+        match *item {
+            Item::Switch(_, _, value) => values.push(json!([index, *value(&mut settings)])),
+            Item::Slider(_, _, value, ..) => {
+                values.push(json!([index, *value(&mut settings)]));
+            }
+            _ => {}
+        }
     }
+    json!({
+        "control_values": values,
+        "bindings": bindings(&mut settings, capture, note),
+        // Escape first gives up choosing a key, then closes the menu.
+        "capture_key": capture.is_some(),
+    })
+    .to_string()
+}
+
+/// `settings` without the presets, which the menu does not show and which cost time to copy.
+fn light_copy(settings: &Settings) -> Settings {
+    Settings {
+        presets: Vec::new(),
+        key_light: settings.key_light.clone(),
+        key_zoom: settings.key_zoom.clone(),
+        key_menu: settings.key_menu.clone(),
+        ..*settings
+    }
+}
+
+/// The texts in the menu's boxes and the line at its bottom.
+fn bindings(settings: &mut Settings, capture: Option<Bind>, note: &str) -> Value {
+    let mut bindings = json!({"#note": note});
+    let controls = ITEMS.iter().filter(|item| !matches!(item, Item::Gap));
+    for (index, item) in controls.enumerate() {
+        let text = match *item {
+            Item::Slider(id, _, value, [_, max, _], unit) => {
+                let value = *value(settings);
+                if id == "speed" && value == max {
+                    "max".into()
+                } else {
+                    format!("{value}{unit}").replace('.', ",")
+                }
+            }
+            Item::Order => settings.sort_by.label().into(),
+            Item::Key(_, _, bind) if capture == Some(bind) => "Taste?".into(),
+            Item::Key(_, _, bind) => key_name(key(settings, bind)),
+            Item::Switch(..) | Item::Gap => continue,
+        };
+        bindings[format!("#chip_{index}")] = text.into();
+    }
+    bindings
 }
 
 /// Applies one click or slider move to `settings`.

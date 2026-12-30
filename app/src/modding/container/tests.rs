@@ -173,6 +173,8 @@ impl Game {
             .frame_with_controls(false, None, controls)
             .unwrap();
         assert!(self.host.is_active());
+        // Far from the limit, so nothing the menu does ever costs the mod a frame.
+        assert!(self.host.last_fuel_used() < mod_host::FRAME_FUEL / 2);
         self.host.gamma()
     }
 
@@ -584,7 +586,7 @@ fn the_packed_helper_opens_its_menu_and_lights_up_the_dark() {
     let mut menu = Menu::new();
     let places = menu.draw(&game, Some("menu"));
     let controls = places.keys().filter(|key| key.starts_with("mod.control:"));
-    assert_eq!(controls.count(), 11);
+    assert_eq!(controls.count(), 12);
     for [x, y, w, h] in places.values() {
         assert!(*x >= 0.0 && *y >= 0.0 && x + w <= 1280.0 && y + h <= 800.0);
     }
@@ -597,7 +599,7 @@ fn the_packed_helper_opens_its_menu_and_lights_up_the_dark() {
     assert!(game.host.screens().overlay.is_none());
     menu.click(&mut game, 4, 0.5);
     // Fullbright moves to L; the menu waits for the key and takes no other action from it.
-    menu.click(&mut game, 8, 0.5);
+    menu.click(&mut game, 9, 0.5);
     assert!(game.host.panel().unwrap().capture_key);
     game.play(&["KeyL"], Vec::new());
     assert!(!game.host.panel().unwrap().capture_key);
@@ -610,6 +612,24 @@ fn the_packed_helper_opens_its_menu_and_lights_up_the_dark() {
     assert_eq!(again.play(&[], Vec::new()), Some(half));
     assert_eq!(again.play(&["KeyG"], Vec::new()), Some(half));
     assert_eq!(again.play(&["KeyL"], Vec::new()), None);
+}
+
+/// The slowest pace makes two clicks a second and still finishes the same work.
+#[test]
+fn the_packed_helper_sorts_at_the_pace_set_in_its_menu() {
+    let Some(mut game) = Game::new() else {
+        return;
+    };
+    game.play(&["KeyM"], Vec::new());
+    Menu::new().click(&mut game, 8, 0.0);
+    game.play(&["KeyM"], Vec::new());
+    game.click("Kiste sortieren");
+    let start = std::time::Instant::now();
+    let mut clicks = 0;
+    while start.elapsed().as_secs_f32() < 1.6 {
+        clicks += game.frames(1, None);
+    }
+    assert!((3..=4).contains(&clicks), "{clicks}");
 }
 
 /// Button edges outlive the shared button state; losing focus releases them.

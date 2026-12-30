@@ -19,7 +19,8 @@ Ziehen wie bei Mouse Tweaks, dazu Zoom, Fullbright und ein Menü für alles.
 | `M` | Öffnet das Menü; `M` oder `Esc` schließt es. |
 
 Im Menü lässt sich jede Funktion einzeln schalten. Dort stehen auch die Helligkeit von
-Fullbright (0 bis 1500 %), die Zoomstärke, die Reihenfolge beim Sortieren und die Tasten für
+Fullbright (0 bis 1500 %), die Zoomstärke, die Reihenfolge und das Tempo beim Sortieren (2 bis 39 Klicks je Sekunde
+oder so schnell es geht) und die Tasten für
 Fullbright, Zoom und Menü. Alles gilt sofort und bleibt nach einem Neustart. Bei
 Touch-Steuerung gibt es links die Knöpfe „Menü“ und „Zoom“. Verbietet ein Server Zoom oder
 Fullbright, bleibt es dort aus.
