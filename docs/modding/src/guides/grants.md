@@ -18,7 +18,7 @@ Server consent does not control personal-mod grants. A personal mod runs under i
 
 The section payload is UTF-8 JSON, for example `{"environment":true,"settings":true}`; omitted fields default to denied. It must be at most 16 KiB, use known `ModGrants` fields, and occur only once at the top level of the final component. A section nested in the core module is not a component declaration.
 
-There is currently no author-facing embedding command in `mod-host pack` or `cinnabar-cxb`, and the personal examples do not embed this section. You must add it to the finished component with your own WebAssembly section tooling; `pack` alone does not create it. The six retained-drawing grants (`world_draw`, `entity_observe`, `entity_highlight`, `render_through_walls`, `render_material`, `render_post`) require both the component's explicit request and the player's grant. Directory packages declare their requests in `mod.toml` instead. Packet modules without a section have an inferred request for `packets` and their detected native capabilities, including WASI when needed.
+`mod-host pack --grants REQUEST.json` adds the section; `pack` alone does not. The six retained-drawing grants (`world_draw`, `entity_observe`, `entity_highlight`, `render_through_walls`, `render_material`, `render_post`) require both the component's explicit request and the player's grant. Directory packages declare their requests in `mod.toml` instead. Packet modules without a section have an inferred request for `packets` and their detected native capabilities, including WASI when needed.
 
 ## The capabilities
 
@@ -59,7 +59,7 @@ Grant names below are the `ModGrants` field names; the label is what the permiss
 | `items` | Items | Reading the session's items (`player-mod` packages) |
 | `recipes` | Recipes | Reading the session's recipes (`player-mod` packages) |
 | `keys` | Keys | Delivering a package's declared keys |
-| `inventory` | Inventory requests | Hotbar selection during focused gameplay, offhand exchanges, creative takes and recipe fills |
+| `inventory` | Inventory requests | Hotbar selection during focused gameplay, offhand exchanges, creative takes, recipe fills, and reading and pressing the slots of an open container screen |
 | `block_highlights` | Block highlights | A packet mod's full-block highlights in its render frame |
 | `packets` | Session packets | Reading, changing and dropping every session packet, in a packet mod or an ordinary mod's packet callbacks |
 | `wasi` | WASI runtime | WASI clocks, randomness and captured output for a packet mod; never files or network |

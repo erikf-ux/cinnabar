@@ -67,6 +67,7 @@ impl State {
             packet_link: _,
         } = self;
         events.cells = None;
+        events.container.clear();
         environment.revoke();
         terrain.local = None;
         terrain.changes = Default::default();

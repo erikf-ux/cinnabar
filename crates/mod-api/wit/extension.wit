@@ -1204,6 +1204,68 @@ interface inventory {
     /// Crafts crafting recipe `network-id` once from inventory ingredients onto the cursor, as
     /// a click on the recipe book does. Errs while no crafting screen is up.
     fill-recipe: func(network-id: u32) -> result<_, string>;
+
+    /// A slot of the open container screen: a player inventory cell (0..35, hotbar first) or
+    /// a cell of an open chest, barrel, shulker box or other plain storage container.
+    variant container-slot {
+        player(u8),
+        storage(u16),
+    }
+    /// A stack in a container slot or held by the pointer.
+    record container-stack {
+        key: item-key,
+        count: u16,
+        /// None while the session has not settled how far this item stacks.
+        max-count: option<u16>,
+        /// Equal for stacks holding the same item, its enchantments and other data included.
+        /// Stable until the container screen closes; it means nothing beyond that.
+        kind: u32,
+    }
+    /// One slot; `known` is false until the server described its contents.
+    record container-cell {
+        slot: container-slot,
+        known: bool,
+        stack: option<container-stack>,
+    }
+    /// The open container screen's contents as presented, local predictions included.
+    record container {
+        /// The 36 player cells in slot order, then the storage cells in slot order.
+        cells: list<container-cell>,
+        /// The stack held by the pointer.
+        held: option<container-stack>,
+        /// Whether every inventory request has been answered by the server.
+        settled: bool,
+    }
+    /// The mouse over the open container screen. The host still handles the same input.
+    record container-pointer {
+        /// The slot under the pointer; none over other controls and the mod's own overlay.
+        slot: option<container-slot>,
+        primary-held: bool,
+        secondary-held: bool,
+        shift: bool,
+        ctrl: bool,
+        /// Wheel notches turned this frame; positive scrolls up.
+        wheel: f32,
+    }
+    /// How a mod presses a slot.
+    enum slot-press {
+        /// Takes, places, merges or exchanges a whole stack, as a primary click does.
+        primary,
+        /// Takes half a stack or places one item, as a secondary click does.
+        secondary,
+        /// Moves the stack to the other side of the screen, as a Shift click does.
+        quick-move,
+    }
+    /// The open container screen's slots; none while no container screen is up. A slot a
+    /// screen gives another meaning, such as a furnace's fuel, is never listed.
+    read-container: func() -> result<option<container>, string>;
+    /// The pointer over the open container screen; none while none is up or focused.
+    read-container-pointer: func() -> result<option<container-pointer>, string>;
+    /// Presses a slot of the open container screen through the player's inventory ledger,
+    /// which predicts it and lets the server check it. It never opens, fills or empties a
+    /// bundle. Requests of one callback apply in order. Dropped while the player holds a
+    /// button drag, or once the screen closed.
+    press-slot: func(slot: container-slot, press: slot-press) -> result<_, string>;
 }
 
 /// Opt-in local camera policy; requires the explicit camera grant.

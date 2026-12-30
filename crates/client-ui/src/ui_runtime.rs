@@ -38,6 +38,7 @@ pub mod json_ui_assets;
 mod locator;
 pub mod mob_effects;
 mod mod_inventory;
+pub use mod_inventory::ModSlotPress;
 pub mod platform_clipboard;
 pub mod player_roster;
 pub mod presentation;

@@ -144,6 +144,20 @@ impl ModHost {
         self.instance.set_cells(cells);
     }
 
+    /// Whether this active component reads the open container screen's slots.
+    pub fn reads_container(&self) -> bool {
+        self.is_active() && self.instance.reads_container()
+    }
+
+    /// Supplies this frame's container screen, `None` while none is up.
+    pub fn set_container(
+        &mut self,
+        screen: Option<Arc<crate::ContainerSnapshot>>,
+        pointer: Option<crate::ContainerPointer>,
+    ) {
+        self.instance.set_container(screen, pointer);
+    }
+
     /// The modifiers held with the events about to be dispatched (`screen.held-modifiers`).
     pub fn set_held_modifiers(&mut self, held: KeyModifiers) {
         self.instance.set_held_modifiers(held);

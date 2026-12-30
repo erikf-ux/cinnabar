@@ -40,6 +40,7 @@ pub(crate) mod bindings;
 pub(crate) mod block_geometry;
 mod block_search;
 mod chat_handler;
+mod container;
 pub(crate) mod drawing_policy;
 mod drive;
 

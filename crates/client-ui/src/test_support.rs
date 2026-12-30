@@ -196,7 +196,15 @@ pub fn container_carrier() -> Arc<RuntimeUiAssets> {
             ("ui/chest.json", chest.as_str()),
             ("ui/crafting.json", crafting.as_str()),
         ],
-        &[],
+        // A mod's overlay draws its flat areas with it.
+        &[UiTexturePlacement {
+            path: "textures/ui/White".into(),
+            page: 0,
+            x: 0,
+            y: 0,
+            width: 4,
+            height: 4,
+        }],
     )
 }
 

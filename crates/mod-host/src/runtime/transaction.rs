@@ -60,6 +60,7 @@ impl State {
                 elapsed: self.events.elapsed,
                 imports_cells: self.events.imports_cells,
                 cells: self.events.cells.clone(),
+                container: self.events.container.clone(),
             },
             touch: self.touch.transaction(),
             imports_clock: self.imports_clock,

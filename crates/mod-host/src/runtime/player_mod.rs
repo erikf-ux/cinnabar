@@ -39,6 +39,7 @@ pub(super) struct EventContext {
     pub(super) elapsed: Option<f64>,
     pub(super) imports_cells: bool,
     pub(super) cells: Option<ScreenCells>,
+    pub(super) container: super::container::Observation,
 }
 
 impl Default for EventContext {
@@ -49,6 +50,7 @@ impl Default for EventContext {
             elapsed: None,
             imports_cells: false,
             cells: None,
+            container: Default::default(),
         }
     }
 }

@@ -14,6 +14,141 @@ Imported type `item-key`: [`item-key`](session-items.md#type-item-key).
 
 ## Types
 
+<a id="type-container-slot"></a>
+
+### `container-slot`
+
+A slot of the open container screen: a player inventory cell (0..35, hotbar first) or
+a cell of an open chest, barrel, shulker box or other plain storage container.
+
+```wit
+variant container-slot {
+    player(u8),
+    storage(u16),
+}
+```
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `player` | `u8` |  |
+| `storage` | `u16` |  |
+
+<a id="type-container-stack"></a>
+
+### `container-stack`
+
+A stack in a container slot or held by the pointer.
+
+```wit
+record container-stack {
+    key: item-key,
+    count: u16,
+    max-count: option<u16>,
+    kind: u32,
+}
+```
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `key` | `item-key` |  |
+| `count` | `u16` |  |
+| `max-count` | `option<u16>` | None while the session has not settled how far this item stacks. |
+| `kind` | `u32` | Equal for stacks holding the same item, its enchantments and other data included.<br>Stable until the container screen closes; it means nothing beyond that. |
+
+Types: [`item-key`](session-items.md#type-item-key).
+
+<a id="type-container-cell"></a>
+
+### `container-cell`
+
+One slot; `known` is false until the server described its contents.
+
+```wit
+record container-cell {
+    slot: container-slot,
+    known: bool,
+    stack: option<container-stack>,
+}
+```
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `slot` | `container-slot` |  |
+| `known` | `bool` |  |
+| `stack` | `option<container-stack>` |  |
+
+Types: [`container-slot`](inventory.md#type-container-slot), [`container-stack`](inventory.md#type-container-stack).
+
+<a id="type-container"></a>
+
+### `container`
+
+The open container screen's contents as presented, local predictions included.
+
+```wit
+record container {
+    cells: list<container-cell>,
+    held: option<container-stack>,
+    settled: bool,
+}
+```
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `cells` | `list<container-cell>` | The 36 player cells in slot order, then the storage cells in slot order. |
+| `held` | `option<container-stack>` | The stack held by the pointer. |
+| `settled` | `bool` | Whether every inventory request has been answered by the server. |
+
+Types: [`container-cell`](inventory.md#type-container-cell), [`container-stack`](inventory.md#type-container-stack).
+
+<a id="type-container-pointer"></a>
+
+### `container-pointer`
+
+The mouse over the open container screen. The host still handles the same input.
+
+```wit
+record container-pointer {
+    slot: option<container-slot>,
+    primary-held: bool,
+    secondary-held: bool,
+    shift: bool,
+    ctrl: bool,
+    wheel: f32,
+}
+```
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `slot` | `option<container-slot>` | The slot under the pointer; none over other controls and the mod's own overlay. |
+| `primary-held` | `bool` |  |
+| `secondary-held` | `bool` |  |
+| `shift` | `bool` |  |
+| `ctrl` | `bool` |  |
+| `wheel` | `f32` | Wheel notches turned this frame; positive scrolls up. |
+
+Types: [`container-slot`](inventory.md#type-container-slot).
+
+<a id="type-slot-press"></a>
+
+### `slot-press`
+
+How a mod presses a slot.
+
+```wit
+enum slot-press {
+    primary,
+    secondary,
+    quick-move,
+}
+```
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `primary` |  | Takes, places, merges or exchanges a whole stack, as a primary click does. |
+| `secondary` |  | Takes half a stack or places one item, as a secondary click does. |
+| `quick-move` |  | Moves the stack to the other side of the screen, as a Shift click does. |
+
 ## Functions
 
 <a id="select-hotbar"></a>
@@ -65,3 +200,43 @@ fill-recipe: func(network-id: u32) -> result<_, string>;
 
 Crafts crafting recipe `network-id` once from inventory ingredients onto the cursor, as
 a click on the recipe book does. Errs while no crafting screen is up.
+
+<a id="read-container"></a>
+
+### `read-container`
+
+```wit
+read-container: func() -> result<option<container>, string>;
+```
+
+The open container screen's slots; none while no container screen is up. A slot a
+screen gives another meaning, such as a furnace's fuel, is never listed.
+
+Types: [`container`](inventory.md#type-container).
+
+<a id="read-container-pointer"></a>
+
+### `read-container-pointer`
+
+```wit
+read-container-pointer: func() -> result<option<container-pointer>, string>;
+```
+
+The pointer over the open container screen; none while none is up or focused.
+
+Types: [`container-pointer`](inventory.md#type-container-pointer).
+
+<a id="press-slot"></a>
+
+### `press-slot`
+
+```wit
+press-slot: func(slot: container-slot, press: slot-press) -> result<_, string>;
+```
+
+Presses a slot of the open container screen through the player's inventory ledger,
+which predicts it and lets the server check it. It never opens, fills or empties a
+bundle. Requests of one callback apply in order. Dropped while the player holds a
+button drag, or once the screen closed.
+
+Types: [`container-slot`](inventory.md#type-container-slot), [`slot-press`](inventory.md#type-slot-press).

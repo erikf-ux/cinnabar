@@ -5154,6 +5154,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "inventar-helfer-mod"
+version = "0.4.5"
+dependencies = [
+ "experience-sdk",
+ "mod-api",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "inventory"
 version = "0.3.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"

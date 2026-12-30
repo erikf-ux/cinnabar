@@ -1,0 +1,9 @@
+{
+  "screen": true,
+  "items": true,
+  "keys": true,
+  "inventory": true,
+  "settings": true,
+  "controls": true,
+  "camera": true
+}

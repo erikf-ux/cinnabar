@@ -65,6 +65,7 @@ mod gameplay;
 mod hud;
 pub(crate) mod storage;
 pub use hud::HudTextMeasure;
+pub(crate) mod container;
 mod inventory;
 #[path = "item_use.rs"]
 mod item_use;
@@ -653,6 +654,7 @@ impl Instance {
         state.pending_screens = None;
         state.screens = Arc::default();
         state.events.cells = None;
+        state.events.container.clear();
         state.inventory.revoke();
         state.touch.revoke();
     }

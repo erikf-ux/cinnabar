@@ -32,6 +32,8 @@ use super::{ModHosts, ModRuntime, actor_details::FrameActors};
 pub(super) struct ScreenState {
     session: SessionDataCache,
     cells: Option<CellCache>,
+    /// The item numbers of the open container screen.
+    kinds: client_extensions::modding::container::ItemKinds,
     /// The mod that owned the screens last frame.
     owner: Option<usize>,
     /// The layout last delivered to the owner as `screen-changed`.
@@ -129,6 +131,7 @@ pub(super) struct ScreenInput<'w, 's> {
     presses: Local<'s, Vec<KeyPress>>,
     modifier_state: Local<'s, ButtonInput<KeyCode>>,
     time: Option<Res<'w, Time<Real>>>,
+    container: super::container::Input<'w, 's>,
 }
 
 /// A physical press and the modifiers held when it arrived.
@@ -196,6 +199,16 @@ pub(super) fn drive(
     focused: bool,
     input: &mut ScreenInput,
 ) -> bool {
+    super::container::observe(
+        &mut runtime.hosts,
+        &mut runtime.screens.kinds,
+        player_runtime,
+        ui,
+        presentation,
+        &mut input.container,
+        held_modifiers(&input.modifier_state),
+        focused,
+    );
     let owner = runtime.hosts.screen_owner();
     let mut changes = Vec::new();
     let mut session = None;

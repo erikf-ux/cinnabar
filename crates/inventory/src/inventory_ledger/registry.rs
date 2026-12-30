@@ -46,6 +46,12 @@ impl PlayerInventoryLedger {
         self.item_registry.as_ref()
     }
 
+    /// How many of the item `network_id` one slot holds; `None` while that is unresolved.
+    #[must_use]
+    pub fn stack_capacity(&self, network_id: i32) -> Option<u16> {
+        entry_capacity(self.negotiated_item_entry(network_id)?).map(u16::from)
+    }
+
     /// Effective facts from the current negotiated item registry.
     pub fn item_facts(&self) -> &crate::SessionItemFacts {
         &self.item_facts

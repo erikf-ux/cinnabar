@@ -15,6 +15,8 @@ use std::{
     sync::Arc,
 };
 
+mod embedded;
+pub use embedded::screens_section;
 mod observation;
 pub use observation::Observation;
 
@@ -50,10 +52,6 @@ impl Package {
         let text = String::from_utf8(text).context("mod.toml is not UTF-8")?;
         let manifest =
             ModManifest::parse(&text).map_err(|error| anyhow::anyhow!("{MANIFEST}: {error}"))?;
-        ensure!(
-            manifest.templates.len() <= MAX_TEMPLATES,
-            "too many templates"
-        );
         ensure!(manifest.textures.len() <= MAX_TEXTURES, "too many textures");
         let mut digest = Sha256::new();
         digest.update(text.as_bytes());
@@ -72,16 +70,7 @@ impl Package {
         };
         let component = read(COMPONENT, MAX_COMPONENT_BYTES)?;
         ComponentAssets::read_package(&component)?;
-        let namespace = manifest.namespace();
-        let mut files = screen::Files {
-            namespace: namespace.clone(),
-            ..screen::Files::default()
-        };
-        for path in &manifest.templates {
-            let bytes = read(path, MAX_TEMPLATE_BYTES)?;
-            screen::validate_template(&bytes, &namespace).with_context(|| path.clone())?;
-            files.templates.insert(path.clone(), bytes);
-        }
+        let mut files = template_files(&manifest, &mut read)?;
         for path in &manifest.textures {
             files
                 .textures
@@ -94,6 +83,28 @@ impl Package {
             digest: digest.finalize().into(),
         })
     }
+}
+
+/// Reads and checks every template `manifest` declares, in a package's own namespace.
+fn template_files(
+    manifest: &ModManifest,
+    mut read: impl FnMut(&str, usize) -> Result<Vec<u8>>,
+) -> Result<screen::Files> {
+    ensure!(
+        manifest.templates.len() <= MAX_TEMPLATES,
+        "too many templates"
+    );
+    let namespace = manifest.namespace();
+    let mut files = screen::Files {
+        namespace: namespace.clone(),
+        ..screen::Files::default()
+    };
+    for path in &manifest.templates {
+        let bytes = read(path, MAX_TEMPLATE_BYTES)?;
+        screen::validate_template(&bytes, &namespace).with_context(|| path.clone())?;
+        files.templates.insert(path.clone(), bytes);
+    }
+    Ok(files)
 }
 
 /// A manifest path under the package directory; the manifest already refused `..` and

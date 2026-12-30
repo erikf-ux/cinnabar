@@ -94,6 +94,7 @@ At most `MAX_LOADED_MODS` (4) local mods run at once.
 | `examples/mods/time-changer` | `environment::set_time_override` cycling local visual time, with state in a `thread_local!`. |
 | `examples/mods/render-sample` | A WGSL post-process pass and a world-space decal, updated per frame from `gameplay::read_frame`. |
 | `examples/mods/screen-probe` | A `player-mod` package: `mod.toml`, overlay and view templates, declared keys and actions, and every event callback. |
+| `examples/mods/inventar-helfer` | One importable `player-mod` file that sorts inventories, rebuilds saved layouts and zooms. |
 | `examples/mods/cosmic` | A paired mod: server guest and client part in one `.cmod`. See [Paired mods](paired-mods.md). |
 
 Next: [How mods run](how-mods-run.md) for the callback and budget rules every guide after this one assumes.

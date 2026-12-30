@@ -1,0 +1,11 @@
+id = "inventar_helfer"
+version = "1.0.0"
+api = "0.1"
+permissions = ["screen", "items", "keys", "inventory", "settings"]
+templates = ["ui/overlay.json"]
+actions = ["inventar_helfer.button", "inventar_helfer.name"]
+
+[[keys]]
+id = "inventar_helfer.sort"
+key = "r"
+label = "Inventar sortieren"

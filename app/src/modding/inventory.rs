@@ -3,7 +3,7 @@
 use bevy::prelude::*;
 use client_interaction::{item_use::ItemUseRuntime, movement::MovementTicker};
 use client_shell::ui_resources::UiRuntimeResource;
-use inventory::inventory_ledger::InventoryGestureError;
+use inventory::inventory_ledger::{InventoryGestureError, InventoryTarget};
 use mod_host::InventoryRequest;
 
 use super::ModRuntime;
@@ -248,8 +248,29 @@ fn apply_request(
             count,
         } => ui.mod_creative_take(player, identifier, *aux, *count),
         InventoryRequest::FillRecipe { network_id } => ui.mod_fill_recipe(player, *network_id),
+        InventoryRequest::PressSlot { slot, press } => press_slot(*slot, *press, player, ui),
     }
     .map(|_| ())
+}
+
+/// Presses the slot as the player's own click would, through the same ledger.
+pub(super) fn press_slot(
+    slot: mod_host::ContainerSlot,
+    press: mod_host::SlotPress,
+    player: &mut player_state::PlayerState,
+    ui: &mut client_ui::ui_runtime::UiRuntime,
+) -> Result<i32, InventoryGestureError> {
+    use client_ui::ui_runtime::ModSlotPress;
+    let target = match slot {
+        mod_host::ContainerSlot::Player(slot) => InventoryTarget::Player(slot),
+        mod_host::ContainerSlot::Storage(slot) => InventoryTarget::Storage(slot),
+    };
+    let press = match press {
+        mod_host::SlotPress::Primary => ModSlotPress::Primary,
+        mod_host::SlotPress::Secondary => ModSlotPress::Secondary,
+        mod_host::SlotPress::QuickMove => ModSlotPress::QuickMove,
+    };
+    ui.mod_press_slot(player, target, press)
 }
 
 fn swap_offhand(

@@ -65,6 +65,9 @@ pub use runtime::cinnabar::extension::input::{
     BindingModifiers, Bindings as InputBindings,
 };
 pub use runtime::cinnabar::extension::server_policy::Policy as ServerPolicy;
+pub use runtime::container::{
+    ContainerCell, ContainerPointer, ContainerSlot, ContainerSnapshot, ContainerStack, SlotPress,
+};
 pub use runtime::input_bindings::InputBindingWrite;
 pub use runtime::legacy_input::{
     MovementSnapshot as GameplayMovementSnapshot, Snapshot as GameplaySnapshot,
@@ -181,6 +184,11 @@ pub enum InventoryRequest {
     },
     /// One recipe book craft of crafting recipe `network_id`.
     FillRecipe { network_id: u32 },
+    /// One press of a slot in the container screen the guest observed.
+    PressSlot {
+        slot: ContainerSlot,
+        press: SlotPress,
+    },
 }
 
 /// Committed local actor rotation; yaw turns left and pitch turns up, in radians.
@@ -205,6 +213,7 @@ pub const MAX_COMPONENT_SOURCE_BYTES: usize = MAX_COMPONENT_BYTES
     + mod_api::MAX_MENU_TITLE_BYTES
     + mod_api::MAX_NOTICES_BYTES
     + mod_api::MAX_ICON_BYTES
+    + mod_api::MAX_SCREENS_SECTION_BYTES
     + component_assets::MAX_SECTION_FRAMING_BYTES;
 /// Plain-text UI limit, checked before publishing any guest output.
 pub const MAX_LABEL_BYTES: usize = 256;

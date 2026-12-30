@@ -25,6 +25,14 @@ fn main() -> Result<()> {
         [command, flag, grants, source, output] if command == "pack" && flag == "--grants" => {
             packing::pack(source, output, Some(grants))?;
         }
+        [command, flag, package, source, output] if command == "pack" && flag == "--package" => {
+            packing::pack_package(package, source, output, None)?;
+        }
+        [command, flag, package, ask, grants, source, output]
+            if command == "pack" && flag == "--package" && ask == "--grants" =>
+        {
+            packing::pack_package(package, source, output, Some(grants))?;
+        }
         [command, path] if command == "probe" || command == "probe-environment" => {
             let mut host = ModHost::load_with_grants(
                 Path::new(path),
@@ -60,7 +68,7 @@ fn main() -> Result<()> {
         }
         [command, path] if command == "probe-render" => probe_render(Path::new(path))?,
         _ => bail!(
-            "usage: mod-host pack [--grants REQUEST.json | --world packet-mod] CORE.wasm COMPONENT.wasm | probe[-environment] COMPONENT.wasm | probe-render COMPONENT.wasm | bench COMPONENT.wasm | bench-packets COMPONENT.wasm CAPTURE"
+            "usage: mod-host pack [--package DIR] [--grants REQUEST.json] CORE.wasm COMPONENT.wasm | pack --world packet-mod CORE.wasm COMPONENT.wasm | probe[-environment] COMPONENT.wasm | probe-render COMPONENT.wasm | bench COMPONENT.wasm | bench-packets COMPONENT.wasm CAPTURE"
         ),
     }
     Ok(())

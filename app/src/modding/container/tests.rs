@@ -1,0 +1,505 @@
+use super::*;
+use client_ui::test_support::inventory_session;
+use mod_host::{InventoryRequest, ModEvent, ModGrants, ModHost, SourceKind};
+use protocol::{ContainerIdentity, ContainerOpenEvent, InventoryContentEvent, InventoryEvent};
+use protocol::{ItemRegistryEvent, NetworkItemStack};
+use server_experience::screen::{GuiSize, Rect, ScreenLayout, Value};
+use std::collections::BTreeMap;
+
+/// A packed Inventar-Helfer; its tests skip without one.
+const HELPER_ENV: &str = "CINNABAR_TEST_INVENTORY_HELPER";
+
+fn item(identifier: &str, count: u16, id: i32) -> NetworkItemStack {
+    let registry = protocol::vanilla_item_registry();
+    let entry = registry
+        .iter()
+        .find(|entry| entry.identifier.as_ref() == identifier)
+        .unwrap();
+    NetworkItemStack {
+        network_id: entry.network_id,
+        count,
+        stack_network_id: id,
+        ..NetworkItemStack::empty()
+    }
+}
+
+/// An open chest over a full, unsorted inventory.
+fn chest() -> (player_state::PlayerState, UiRuntime) {
+    const ITEMS: [(&str, u16); 6] = [
+        ("minecraft:stone", 23),
+        ("minecraft:diamond_sword", 1),
+        ("minecraft:dirt", 64),
+        ("minecraft:ender_pearl", 5),
+        ("minecraft:bread", 40),
+        ("minecraft:iron_pickaxe", 1),
+    ];
+    let mut player = player_state::PlayerState::new(1);
+    let mut ui = inventory_session(&mut player);
+    let ledger = player.inventory.ledger_mut();
+    ledger.apply_registry(&ItemRegistryEvent {
+        entries: protocol::vanilla_item_registry().into(),
+    });
+    let slots = |count: usize, first: i32| -> std::sync::Arc<[NetworkItemStack]> {
+        (0..count)
+            .map(|slot| {
+                let (name, count) = ITEMS[slot * 7 % 11 % ITEMS.len()];
+                item(name, count, first + slot as i32)
+            })
+            .collect()
+    };
+    let window = ContainerIdentity::window(7);
+    for (sequence, event) in [
+        InventoryEvent::Content(InventoryContentEvent {
+            container: ContainerIdentity::window(0),
+            slots: slots(36, 1),
+            storage_item: NetworkItemStack::empty(),
+        }),
+        InventoryEvent::Open(ContainerOpenEvent {
+            container: window,
+            window_type: protocol::WINDOW_TYPE_CONTAINER,
+            position: [0, 64, 0],
+            runtime_entity_id: -1,
+        }),
+        InventoryEvent::Content(InventoryContentEvent {
+            container: ContainerIdentity {
+                slot_type: Some(protocol::CONTAINER_NAME_LEVEL_ENTITY),
+                ..window
+            },
+            slots: slots(27, 100),
+            storage_item: NetworkItemStack::empty(),
+        }),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        ui.enqueue_inventory_event(&mut player, 1, sequence as u64 + 1, event)
+            .unwrap();
+    }
+    ui.drain_pending_inventory(&mut player);
+    assert!(ui.inventory_open());
+    (player, ui)
+}
+
+fn contents(screen: &mod_host::ContainerSnapshot) -> BTreeMap<u32, u32> {
+    let mut counts = BTreeMap::new();
+    let stacks = screen.cells.iter().filter_map(|cell| cell.stack.as_ref());
+    for stack in stacks.chain(&screen.held) {
+        *counts.entry(stack.kind).or_default() += u32::from(stack.count);
+    }
+    counts
+}
+
+/// The packed helper over the real inventory ledger, one frame at a time.
+struct Game {
+    host: ModHost,
+    player: player_state::PlayerState,
+    ui: UiRuntime,
+    kinds: ItemKinds,
+}
+
+impl Game {
+    fn new() -> Option<Self> {
+        let path = std::env::var_os(HELPER_ENV)?;
+        let bytes = std::fs::read(&path).unwrap();
+        assert_eq!(SourceKind::of(&bytes), SourceKind::Component);
+        mod_host::validate_source(&bytes).unwrap();
+        let declared = mod_host::declarations_snapshot(&bytes).unwrap();
+        let grants: ModGrants = declared.requested.unwrap().unwrap();
+        // Settings go beside the component, so it needs a folder of its own.
+        let dir = tempfile::tempdir().unwrap().keep();
+        let mut host =
+            ModHost::load_snapshot_with_grants(&dir.join("helper.wasm"), &bytes, grants).unwrap();
+        assert!(
+            host.package()
+                .is_some_and(|package| package.id == "inventar_helfer")
+        );
+        let (player, ui) = chest();
+        let screen = ScreenLayout {
+            screen: "chest.small_chest_screen".into(),
+            size: GuiSize {
+                width: 480.0,
+                height: 270.0,
+                scale: 3.0,
+            },
+            gui: Rect {
+                x: 152.0,
+                y: 50.0,
+                width: 176.0,
+                height: 170.0,
+            },
+            exclusions: Vec::new(),
+            view: None,
+        };
+        let mut kinds = ItemKinds::default();
+        host.set_container(snapshot(&mut kinds, &player, &ui).map(Arc::new), None);
+        host.dispatch(vec![ModEvent::ScreenChanged(Some(screen))])
+            .unwrap();
+        Some(Self {
+            host,
+            player,
+            ui,
+            kinds,
+        })
+    }
+
+    fn view(&mut self) -> mod_host::ContainerSnapshot {
+        snapshot(&mut self.kinds, &self.player, &self.ui).unwrap()
+    }
+
+    fn labels(&self) -> Vec<String> {
+        self.host.screens().data.collections["buttons"]
+            .iter()
+            .map(|row| match &row["#label"] {
+                Value::Text(label) => label.clone(),
+                other => panic!("{other:?}"),
+            })
+            .collect()
+    }
+
+    fn click(&mut self, label: &str) {
+        let index = self.labels().iter().position(|known| known == label);
+        let index = index.unwrap_or_else(|| panic!("{label} in {:?}", self.labels()));
+        self.host
+            .dispatch(vec![ModEvent::Action {
+                id: "inventar_helfer.button".into(),
+                index: Some(index as u32),
+            }])
+            .unwrap();
+    }
+
+    /// Runs `frames` frames and returns how many presses they made.
+    fn frames(&mut self, frames: usize, pointer: Option<ContainerPointer>) -> usize {
+        let mut presses = 0;
+        for _ in 0..frames {
+            let screen = Arc::new(self.view());
+            self.host.set_container(Some(screen), pointer);
+            self.host.frame(false).unwrap();
+            assert!(self.host.is_active());
+            for request in self.host.take_inventory_requests() {
+                let InventoryRequest::PressSlot { slot, press } = request else {
+                    panic!("{request:?}");
+                };
+                let result = super::super::inventory::press_slot(
+                    slot,
+                    press,
+                    &mut self.player,
+                    &mut self.ui,
+                );
+                // Only a quick move may find no room; every other press is planned to work.
+                assert!(
+                    result.is_ok() || press == mod_host::SlotPress::QuickMove,
+                    "{slot:?} {press:?} {result:?}"
+                );
+                presses += 1;
+            }
+        }
+        presses
+    }
+
+    fn names(&mut self, from: usize, to: usize) -> Vec<Option<(String, u16)>> {
+        self.view().cells[from..to]
+            .iter()
+            .map(|cell| {
+                cell.stack
+                    .as_ref()
+                    .map(|stack| (stack.identifier.to_string(), stack.count))
+            })
+            .collect()
+    }
+}
+
+/// Every button works on the real ledger without losing an item, waiting for no answer.
+#[test]
+fn the_packed_helper_sorts_saves_and_rebuilds_a_real_inventory() {
+    let Some(mut game) = Game::new() else {
+        eprintln!("skipping: set {HELPER_ENV} to a packed Inventar-Helfer");
+        return;
+    };
+    let before = contents(&game.view());
+    let hotbar = game.names(0, 9);
+    assert_eq!(game.frames(5, None), 0);
+
+    game.click("Kiste sortieren");
+    assert!(game.frames(120, None) > 5);
+    game.click("Sortieren");
+    assert!(game.frames(120, None) > 5);
+    assert_eq!(contents(&game.view()), before);
+    assert_eq!(game.names(0, 9), hotbar);
+    assert!(game.view().held.is_none());
+    for (from, to) in [(9, 36), (36, 63)] {
+        let sorted = game.names(from, to);
+        // Every item lies in one run of full stacks and at most one rest, before the gap.
+        let filled = sorted.iter().take_while(|slot| slot.is_some()).count();
+        assert!(sorted[filled..].iter().all(Option::is_none), "{sorted:?}");
+        let mut runs: Vec<&str> = Vec::new();
+        for (name, _) in sorted.iter().flatten() {
+            if runs.last() != Some(&name.as_str()) {
+                assert!(!runs.contains(&name.as_str()), "{sorted:?}");
+                runs.push(name);
+            }
+        }
+    }
+    game.click("Kiste sortieren");
+    assert_eq!(game.frames(10, None), 0);
+
+    // Save this layout, stir the inventory, and get it back.
+    game.click("+ Preset");
+    game.frames(2, None);
+    assert!(game.labels().contains(&"Preset 1".into()));
+    let saved = game.names(0, 36);
+    let presses = [(9, 0), (20, 3), (12, 8), (30, 25)];
+    for (from, to) in presses {
+        for slot in [from, to, from] {
+            // Two empty slots in a row press nothing.
+            let _ = super::super::inventory::press_slot(
+                ContainerSlot::Player(slot),
+                mod_host::SlotPress::Primary,
+                &mut game.player,
+                &mut game.ui,
+            );
+        }
+    }
+    let view = game.view();
+    if view.held.is_some() {
+        let empty = view
+            .cells
+            .iter()
+            .find(|cell| cell.stack.is_none())
+            .unwrap()
+            .slot;
+        super::super::inventory::press_slot(
+            empty,
+            mod_host::SlotPress::Primary,
+            &mut game.player,
+            &mut game.ui,
+        )
+        .unwrap();
+    }
+    assert_ne!(game.names(0, 36), saved);
+    game.click("Preset 1");
+    assert!(game.frames(120, None) > 3);
+    let name = |slot: &Option<(String, u16)>| slot.as_ref().map(|(name, _)| name.clone());
+    let rebuilt = game.names(0, 36);
+    // Stacks are filled up on the way, so a saved slot may end up without its rest.
+    for (now, then) in rebuilt.iter().map(name).zip(saved.iter().map(name)) {
+        assert!(now.is_none() || now == then, "{now:?} {then:?}");
+    }
+    assert!(rebuilt.iter().flatten().count() + 4 >= saved.iter().flatten().count());
+    assert_eq!(contents(&game.view()), before);
+
+    // Everything out of the chest that fits, by quick moves.
+    game.click("Passendes rein");
+    game.frames(200, None);
+    assert_eq!(contents(&game.view()), before);
+    assert!(game.view().held.is_none());
+}
+
+/// The buttons lie beside the inventory, inside the window, and a press reaches them.
+#[test]
+fn the_packed_helper_draws_its_buttons_beside_the_inventory() {
+    let Some(mut game) = Game::new() else {
+        return;
+    };
+    game.click("+ Preset");
+    game.frames(2, None);
+    let size = [1280, 800];
+    let mut presentation = client_ui::test_support::undrawn_container();
+    for picture in ["wide", "narrow", "edit"] {
+        let mut draw = |game: &Game| {
+            super::super::screens::publish(&game.host, &mut presentation);
+            let scale = ui::DpiScale::new(1.0).unwrap();
+            let image = presentation
+                .build(&game.player, &game.ui, 0, size, scale)
+                .unwrap();
+            let layout = presentation.mod_ui().mod_screen_layout().cloned().unwrap();
+            (image, layout)
+        };
+        let mut layout = draw(&game).1;
+        if picture == "narrow" {
+            layout.gui.width = layout.size.width - layout.gui.x - 50.0;
+        }
+        game.host
+            .dispatch(vec![ModEvent::ScreenChanged(Some(layout.clone()))])
+            .unwrap();
+        if picture == "edit" {
+            game.click("Bearbeiten");
+            game.click("Preset 1");
+            game.host
+                .dispatch(vec![ModEvent::TextChanged {
+                    control: "inventar_helfer.name".into(),
+                    text: "PvP".into(),
+                }])
+                .unwrap();
+        } else {
+            let long = game.labels().contains(&"Kiste sortieren".into());
+            assert_eq!(long, picture == "wide");
+        }
+        // The edit box takes the preset's name once it was laid out.
+        draw(&game);
+        let (image, _) = draw(&game);
+        client_ui::test_support::write_snapshot(&image, picture);
+        let overlay = presentation.mod_ui().mod_screens_overlay_frame().unwrap();
+        let buttons: Vec<_> = overlay
+            .hits
+            .iter()
+            .filter(|hit| hit.pressed.as_deref() == Some("inventar_helfer.button"))
+            .collect();
+        assert_eq!(buttons.len(), game.labels().len());
+        for button in buttons {
+            let rect = button.rect;
+            assert!(
+                rect.x >= layout.gui.x + layout.gui.width,
+                "{rect:?} {layout:?}"
+            );
+            assert!(rect.x + rect.w <= layout.size.width && rect.y >= 0.0);
+            assert!(rect.y + rect.h <= layout.size.height);
+        }
+    }
+    game.click("Zurück");
+    assert!(game.labels().contains(&"PvP".into()));
+    game.click("Bearbeiten");
+    game.click("PvP");
+    game.click("Löschen");
+    assert!(!game.labels().contains(&"PvP".into()));
+}
+
+/// The wheel takes single items across; a Shift drag sends whole stacks.
+#[test]
+fn the_packed_helper_follows_the_mouse() {
+    let Some(mut game) = Game::new() else {
+        return;
+    };
+    game.click("Kiste sortieren");
+    game.frames(120, None);
+    let before = contents(&game.view());
+    let find = |game: &mut Game, name: &str| {
+        let view = game.view();
+        let cell = view.cells.iter().find(|cell| {
+            matches!(cell.slot, ContainerSlot::Player(_))
+                && cell
+                    .stack
+                    .as_ref()
+                    .is_some_and(|stack| &*stack.identifier == name)
+        });
+        cell.unwrap().slot
+    };
+    let count = |game: &mut Game, slot: ContainerSlot| {
+        let view = game.view();
+        let cell = view.cells.iter().find(|cell| cell.slot == slot).unwrap();
+        cell.stack.as_ref().map_or(0, |stack| stack.count)
+    };
+    let pearls = find(&mut game, "minecraft:ender_pearl");
+    let had = count(&mut game, pearls);
+    let over = |slot, wheel| {
+        Some(ContainerPointer {
+            slot: Some(slot),
+            wheel,
+            ..ContainerPointer::default()
+        })
+    };
+    assert_eq!(game.frames(1, over(pearls, -1.0)), 1);
+    game.frames(10, over(pearls, 0.0));
+    assert_eq!(count(&mut game, pearls), had - 1);
+    game.frames(1, over(pearls, 1.0));
+    game.frames(10, over(pearls, 0.0));
+    assert_eq!(count(&mut game, pearls), had);
+    assert!(game.view().held.is_none());
+
+    let drag = |slot| {
+        Some(ContainerPointer {
+            slot: Some(slot),
+            primary_held: true,
+            shift: true,
+            ..ContainerPointer::default()
+        })
+    };
+    // The game itself moves the first slot, so the helper leaves it.
+    let first = ContainerSlot::Player(0);
+    assert_eq!(game.frames(3, drag(first)), 0);
+    let left = count(&mut game, pearls);
+    game.frames(3, drag(pearls));
+    assert!(count(&mut game, pearls) < left);
+    game.frames(10, over(pearls, 0.0));
+    assert_eq!(contents(&game.view()), before);
+}
+
+/// Zoom shows only while the key is held in gameplay.
+#[test]
+fn the_packed_helper_zooms_only_in_gameplay() {
+    let Some(mut game) = Game::new() else {
+        return;
+    };
+    let mut frame = |held: bool, gameplay: bool| {
+        let mut controls = mod_host::empty_controls();
+        controls.seconds = 1.0 / 60.0;
+        controls.focused = true;
+        controls.gameplay = gameplay;
+        if held {
+            controls.keys_held.push("KeyC".into());
+        }
+        let snapshot = gameplay.then(|| mod_host::GameplaySnapshot {
+            session: 1,
+            dimension: 0,
+            eye: mod_host::GameplayVector3 {
+                x: 0.0,
+                y: 65.0,
+                z: 0.0,
+            },
+            yaw: 0.0,
+            pitch: 0.0,
+            attack_held: false,
+            frame_seconds: 1.0 / 60.0,
+        });
+        game.host
+            .frame_with_controls(false, snapshot, controls)
+            .unwrap();
+        game.host.camera_view_scale()
+    };
+    assert_eq!(frame(false, true), None);
+    let mut shown = [1.0; 2];
+    for _ in 0..60 {
+        shown = frame(true, true).unwrap();
+    }
+    assert_eq!(shown, [0.25, 0.25]);
+    assert_eq!(frame(true, false), None);
+}
+
+/// Button edges outlive the shared button state; losing focus releases them.
+#[test]
+fn held_buttons_follow_messages_and_focus() {
+    #[derive(Resource, Default)]
+    struct Seen(Held, f32);
+    #[derive(Resource)]
+    struct Focused(bool);
+    let mut app = App::new();
+    app.add_message::<MouseButtonInput>()
+        .add_message::<MouseWheel>()
+        .init_resource::<Seen>()
+        .insert_resource(Focused(true))
+        .add_systems(
+            Update,
+            |mut input: Input, focused: Res<Focused>, mut seen: ResMut<Seen>| {
+                let (held, wheel) = input.update(focused.0);
+                *seen = Seen(held, wheel);
+            },
+        );
+    let press = |app: &mut App, state| {
+        app.world_mut().write_message(MouseButtonInput {
+            button: MouseButton::Left,
+            state,
+            window: Entity::PLACEHOLDER,
+        });
+        app.update();
+        app.world().resource::<Seen>().0
+    };
+    assert!(press(&mut app, ButtonState::Pressed).primary);
+    app.update();
+    assert!(app.world().resource::<Seen>().0.primary);
+    assert!(!press(&mut app, ButtonState::Released).primary);
+    press(&mut app, ButtonState::Pressed);
+    app.world_mut().resource_mut::<Focused>().0 = false;
+    app.update();
+    app.world_mut().resource_mut::<Focused>().0 = true;
+    app.update();
+    assert_eq!(app.world().resource::<Seen>().0, Held::default());
+}

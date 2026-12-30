@@ -193,6 +193,11 @@ impl Instance {
                 && matches!(item, wasmtime::component::types::ComponentItem::ComponentInstance(instance)
                     if instance.get_export(pre.engine(), "cells").is_some())
         });
+        state.events.container.imported = pre.component().component_type().imports(pre.engine()).any(|(name, item)| {
+            name.starts_with("cinnabar:extension/inventory@")
+                && matches!(item, wasmtime::component::types::ComponentItem::ComponentInstance(instance)
+                    if instance.get_export(pre.engine(), "read-container").is_some())
+        });
         state.player_state.imports_bones = pre
             .component()
             .component_type()

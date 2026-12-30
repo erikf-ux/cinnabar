@@ -295,6 +295,7 @@ from executable bytes; directory packages retain their own lifecycle.
 | `cinnabar:extension/menu-title@1` | Single-line UTF-8 heading; `environment` |
 | `cinnabar:extension/notices@1` | UTF-8 copyright/license text |
 | `cinnabar:extension/icon@1` | PNG Mods-tab icon |
+| `cinnabar:extension/screens@1` | A `player-mod` component's `mod.toml` and templates as JSON; the manifest's permissions |
 | `cinnabar:extension/mod-id@1` | Stable mod ID, such as `example.zoom`: 1 to `MAX_MOD_ID_BYTES` ASCII letters, digits and `_.:-` |
 
 [SDK constants](https://github.com/cinnabar-mc/cinnabar/blob/main/crates/mod-api/src/lib.rs) define byte/image limits.
@@ -305,6 +306,15 @@ Duplicate, nested, malformed or oversized presentation resources are rejected;
 invalid icon/metadata affects only the card. `CINNABAR_MOD_FONT` and
 `CINNABAR_MOD_UI` sidecars override embedded font/panel data. Mod cards read standard
 component name, description, version, authors and licenses metadata.
+
+### Screens in one file
+
+`mod-host pack --package DIR [--grants REQUEST.json] CORE.wasm COMPONENT.wasm` packs a
+`player-mod` guest with the `mod.toml` and templates in `DIR` into one component that
+Settings → Mods can import. The manifest works as in a directory package: it declares the
+actions, keys and templates, and its permissions narrow what the player granted. It lists no
+`[files]` hashes and no `textures`. Without `--grants` the component asks for the manifest's
+permissions. `examples/mods/inventar-helfer` is built this way.
 
 ## Mod updates
 

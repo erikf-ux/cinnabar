@@ -13,6 +13,8 @@ pub(super) struct ComponentAssets<'a> {
     pub(super) logo: Option<Arc<[u8]>>,
     pub(super) title: Option<Arc<str>>,
     pub(super) notices: Option<Arc<str>>,
+    /// The unread `screens` section; [`crate::package::Package::embedded`] checks it.
+    pub(super) screens: Option<&'a [u8]>,
 }
 
 /// Accounts for each recognized section's ID and two bounded u32 lengths without accepting
@@ -47,6 +49,11 @@ impl<'a> ComponentAssets<'a> {
         Ok(assets)
     }
 
+    /// Reads every asset but leaves a panel bundle's contents to the load that needs them.
+    pub(super) fn unread(bytes: &'a [u8]) -> Result<Self> {
+        Ok(Self::scan(bytes)?.0)
+    }
+
     /// Returns the bytes to compile, without reading an embedded panel bundle's contents.
     pub(super) fn executable(bytes: &'a [u8]) -> Result<Cow<'a, [u8]>> {
         Ok(Self::scan(bytes)?.0.executable)
@@ -67,6 +74,7 @@ impl<'a> ComponentAssets<'a> {
             logo: None,
             title: None,
             notices: None,
+            screens: None,
         };
         // Wasmtime also accepts developer WAT fixtures. They have no binary asset sections.
         if !bytes.starts_with(b"\0asm") {
@@ -144,6 +152,13 @@ impl<'a> ComponentAssets<'a> {
                             "embedded menu title must be a nonempty line"
                         );
                         assets.title = Some(Arc::from(title));
+                    } else if name == mod_api::SCREENS_SECTION {
+                        ensure!(assets.screens.is_none(), "duplicate embedded screens");
+                        ensure!(
+                            !data.is_empty() && data.len() <= mod_api::MAX_SCREENS_SECTION_BYTES,
+                            "embedded screens exceed byte limit"
+                        );
+                        assets.screens = Some(data);
                     } else if name == mod_api::ICON_SECTION {
                         // Library-only metadata: its content never fails a load.
                         ensure!(

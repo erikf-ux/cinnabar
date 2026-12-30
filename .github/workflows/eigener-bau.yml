@@ -5,7 +5,7 @@ name: Eigener Bau
 # warn about an unknown publisher and the client never updates itself.
 on:
   push:
-    branches: [stapel-fix-bauen]
+    branches: [inventar-helfer]
   workflow_dispatch:
 
 concurrency:
@@ -36,7 +36,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Install the pinned Rust toolchain
-        run: rustup toolchain install
+        run: |
+          rustup toolchain install
+          rustup target add wasm32-unknown-unknown
       - uses: actions/setup-go@v6
         with:
           go-version: 'stable'
@@ -48,6 +50,22 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes libwayland-dev libxkbcommon-dev libasound2-dev libudev-dev spirv-tools
+      # The tests below run this very file on the real inventory code.
+      - name: Build the mod
+        run: |
+          cargo build -p inventar-helfer-mod --release --target wasm32-unknown-unknown --locked
+          cargo run -p mod-host --bin mod-host --locked -- pack \
+            --package examples/mods/inventar-helfer \
+            --grants examples/mods/inventar-helfer/grants.json \
+            target/wasm32-unknown-unknown/release/inventar_helfer_mod.wasm "$RUNNER_TEMP/Inventar-Helfer.wasm"
+          sha256sum "$RUNNER_TEMP/Inventar-Helfer.wasm"
+          echo "CINNABAR_TEST_INVENTORY_HELPER=$RUNNER_TEMP/Inventar-Helfer.wasm" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Inventar-Helfer-Mod
+          path: ${{ runner.temp }}/Inventar-Helfer.wasm
+          if-no-files-found: error
+          retention-days: 90
       - name: Build the tests
         run: cargo nextest run --workspace --locked --no-run
       - name: Run the tests
@@ -102,50 +120,8 @@ jobs:
           "$(find "$image" -name cinnabar.exe)" --update-build-info | cat
       - uses: actions/upload-artifact@v7
         with:
-          name: Cinnabar-Stapelfix-Windows
+          name: Cinnabar-Inventar-Windows
           path: .local/dist/windows-release/Cinnabar-*-x64-setup.exe
-          if-no-files-found: error
-          retention-days: 90
-
-  macos:
-    name: macOS ${{ matrix.arch }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 240
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { arch: Apple-Chip, runner: macos-15 }
-          - { arch: Intel, runner: macos-15-intel }
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - name: Install the pinned Rust toolchain
-        run: rustup toolchain install
-      - uses: actions/setup-go@v6
-        with:
-          go-version: 'stable'
-          cache: false
-      - name: Install icon renderer
-        run: brew install librsvg
-      - name: Build, package and sign ad hoc
-        run: make package-macos
-      - name: Check the disk image
-        run: |
-          image="$(ls .local/dist/macos-release/Cinnabar-*.dmg)"
-          mount="$RUNNER_TEMP/dmg"
-          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$image"
-          status=0
-          bash packaging/check-payload.sh macos "$mount" || status=$?
-          "$mount/Cinnabar.app/Contents/MacOS/cinnabar" --update-build-info || status=$?
-          hdiutil detach "$mount"
-          shasum -a 256 "$image"
-          exit "$status"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: Cinnabar-Stapelfix-macOS-${{ matrix.arch }}
-          path: .local/dist/macos-release/Cinnabar-*.dmg
           if-no-files-found: error
           retention-days: 90
 
@@ -194,7 +170,7 @@ jobs:
           sha256sum "$image"
       - uses: actions/upload-artifact@v7
         with:
-          name: Cinnabar-Stapelfix-Linux
+          name: Cinnabar-Inventar-Linux
           path: .local/dist/linux-release/Cinnabar-*.AppImage
           if-no-files-found: error
           retention-days: 90
@@ -241,7 +217,7 @@ jobs:
           sha256sum target/android/*-arm64-v8a.apk
       - uses: actions/upload-artifact@v7
         with:
-          name: Cinnabar-Stapelfix-Android
+          name: Cinnabar-Inventar-Android
           path: target/android/*-arm64-v8a.apk
           if-no-files-found: error
           retention-days: 90

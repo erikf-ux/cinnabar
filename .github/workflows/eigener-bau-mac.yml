@@ -5,7 +5,7 @@ name: Eigener Bau Mac
 # only read the repository.
 on:
   push:
-    branches: [stapel-fix-bauen-mac]
+    branches: [inventar-helfer]
 
 concurrency:
   group: eigener-bau-mac-${{ github.sha }}
@@ -65,7 +65,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-26]
+        runner: [macos-26-intel, macos-15-intel, macos-15, macos-26]
     steps:
       - uses: actions/checkout@v6
         with:
@@ -125,7 +125,7 @@ jobs:
           exit "$status"
       - uses: actions/upload-artifact@v7
         with:
-          name: Cinnabar-Stapelfix-macOS-Intel-${{ matrix.runner }}
+          name: Cinnabar-Inventar-macOS-Intel-${{ matrix.runner }}
           path: .local/dist/macos-release/Cinnabar-*-Intel.dmg
           if-no-files-found: error
           retention-days: 90

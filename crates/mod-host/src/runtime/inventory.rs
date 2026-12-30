@@ -52,6 +52,11 @@ impl InventoryRequests {
     pub(super) fn revoke(&mut self) {
         *self = Self::default();
     }
+
+    #[cfg(test)]
+    pub(super) fn committed(&self) -> &[InventoryRequest] {
+        &self.committed
+    }
 }
 
 impl State {
@@ -127,6 +132,33 @@ impl inventory::Host for State {
 
     fn fill_recipe(&mut self, network_id: u32) -> Result<Result<(), String>> {
         self.stage_inventory(InventoryRequest::FillRecipe { network_id })
+    }
+
+    fn read_container(&mut self) -> Result<Result<Option<inventory::Container>, String>> {
+        State::read_container(self)
+    }
+
+    fn read_container_pointer(
+        &mut self,
+    ) -> Result<Result<Option<inventory::ContainerPointer>, String>> {
+        State::read_container_pointer(self)
+    }
+
+    /// Only slots the observed screen lists can be pressed.
+    fn press_slot(
+        &mut self,
+        slot: inventory::ContainerSlot,
+        press: inventory::SlotPress,
+    ) -> Result<Result<(), String>> {
+        let slot = slot.into();
+        if let Err(error) = self.check_container_slot(slot) {
+            self.charge()?;
+            return Ok(Err(error));
+        }
+        self.stage_inventory(InventoryRequest::PressSlot {
+            slot,
+            press: press.into(),
+        })
     }
 }
 

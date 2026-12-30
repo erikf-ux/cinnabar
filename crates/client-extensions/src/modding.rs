@@ -8,4 +8,5 @@ pub mod panel_ui;
 pub mod player_state;
 mod server_policy;
 
+pub mod container;
 pub mod drawing_policy;

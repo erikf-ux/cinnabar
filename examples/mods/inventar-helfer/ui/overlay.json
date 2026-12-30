@@ -1,0 +1,454 @@
+{
+  "namespace": "inventar_helfer",
+  "overlay": {
+    "type": "stack_panel",
+    "orientation": "horizontal",
+    "size": [
+      "100%",
+      "100%"
+    ],
+    "controls": [
+      {
+        "left": {
+          "type": "panel",
+          "size": [
+            0,
+            1
+          ],
+          "bindings": [
+            {
+              "binding_name": "#column_left",
+              "binding_name_override": "#size_binding_x_absolute"
+            }
+          ]
+        }
+      },
+      {
+        "rest": {
+          "type": "panel",
+          "size": [
+            "fill",
+            "100%"
+          ],
+          "controls": [
+            {
+              "column@inventar_helfer.column": {}
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "column": {
+    "type": "stack_panel",
+    "orientation": "vertical",
+    "size": [
+      0,
+      "100%c"
+    ],
+    "anchor_from": "left_middle",
+    "anchor_to": "left_middle",
+    "property_bag": {
+      "#size_binding_x_absolute": 90
+    },
+    "bindings": [
+      {
+        "binding_name": "#column_width",
+        "binding_name_override": "#size_binding_x_absolute"
+      }
+    ],
+    "controls": [
+      {
+        "name@inventar_helfer.name": {}
+      },
+      {
+        "list": {
+          "type": "stack_panel",
+          "orientation": "vertical",
+          "size": [
+            "100%",
+            "100%c"
+          ],
+          "collection_name": "buttons",
+          "factory": {
+            "name": "rows",
+            "control_ids": {
+              "row": "@inventar_helfer.slot"
+            }
+          }
+        }
+      },
+      {
+        "status@inventar_helfer.status": {}
+      }
+    ]
+  },
+  "slot": {
+    "type": "panel",
+    "size": [
+      "100%",
+      15
+    ],
+    "controls": [
+      {
+        "button@inventar_helfer.row": {
+          "anchor_from": "top_left",
+          "anchor_to": "top_left"
+        }
+      }
+    ]
+  },
+  "row": {
+    "type": "button",
+    "size": [
+      "100%",
+      14
+    ],
+    "default_control": "default",
+    "hover_control": "hover",
+    "pressed_control": "pressed",
+    "button_mappings": [
+      {
+        "from_button_id": "button.menu_select",
+        "to_button_id": "inventar_helfer.button",
+        "mapping_type": "pressed"
+      }
+    ],
+    "bindings": [
+      {
+        "binding_type": "collection_details",
+        "binding_collection_name": "buttons"
+      }
+    ],
+    "controls": [
+      {
+        "default": {
+          "type": "image",
+          "texture": "textures/ui/White",
+          "color": [
+            0.11,
+            0.11,
+            0.13
+          ],
+          "alpha": 0.88,
+          "keep_ratio": false,
+          "fill": true,
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "layer": 1
+        }
+      },
+      {
+        "hover": {
+          "type": "image",
+          "texture": "textures/ui/White",
+          "color": [
+            0.3,
+            0.33,
+            0.4
+          ],
+          "alpha": 0.95,
+          "keep_ratio": false,
+          "fill": true,
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "layer": 1
+        }
+      },
+      {
+        "pressed": {
+          "type": "image",
+          "texture": "textures/ui/White",
+          "color": [
+            0.2,
+            0.45,
+            0.3
+          ],
+          "alpha": 0.95,
+          "keep_ratio": false,
+          "fill": true,
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "layer": 1
+        }
+      },
+      {
+        "action": {
+          "type": "image",
+          "texture": "textures/ui/White",
+          "color": [
+            0.35,
+            0.78,
+            0.42
+          ],
+          "alpha": 1.0,
+          "keep_ratio": false,
+          "fill": true,
+          "size": [
+            2,
+            "100%"
+          ],
+          "anchor_from": "left_middle",
+          "anchor_to": "left_middle",
+          "layer": 2,
+          "bindings": [
+            {
+              "binding_type": "collection",
+              "binding_collection_name": "buttons",
+              "binding_name": "#action",
+              "binding_name_override": "#visible"
+            }
+          ]
+        }
+      },
+      {
+        "preset": {
+          "type": "image",
+          "texture": "textures/ui/White",
+          "color": [
+            0.36,
+            0.62,
+            0.95
+          ],
+          "alpha": 1.0,
+          "keep_ratio": false,
+          "fill": true,
+          "size": [
+            2,
+            "100%"
+          ],
+          "anchor_from": "left_middle",
+          "anchor_to": "left_middle",
+          "layer": 2,
+          "bindings": [
+            {
+              "binding_type": "collection",
+              "binding_collection_name": "buttons",
+              "binding_name": "#preset",
+              "binding_name_override": "#visible"
+            }
+          ]
+        }
+      },
+      {
+        "quiet": {
+          "type": "image",
+          "texture": "textures/ui/White",
+          "color": [
+            0.55,
+            0.55,
+            0.58
+          ],
+          "alpha": 1.0,
+          "keep_ratio": false,
+          "fill": true,
+          "size": [
+            2,
+            "100%"
+          ],
+          "anchor_from": "left_middle",
+          "anchor_to": "left_middle",
+          "layer": 2,
+          "bindings": [
+            {
+              "binding_type": "collection",
+              "binding_collection_name": "buttons",
+              "binding_name": "#quiet",
+              "binding_name_override": "#visible"
+            }
+          ]
+        }
+      },
+      {
+        "danger": {
+          "type": "image",
+          "texture": "textures/ui/White",
+          "color": [
+            0.9,
+            0.32,
+            0.3
+          ],
+          "alpha": 1.0,
+          "keep_ratio": false,
+          "fill": true,
+          "size": [
+            2,
+            "100%"
+          ],
+          "anchor_from": "left_middle",
+          "anchor_to": "left_middle",
+          "layer": 2,
+          "bindings": [
+            {
+              "binding_type": "collection",
+              "binding_collection_name": "buttons",
+              "binding_name": "#danger",
+              "binding_name_override": "#visible"
+            }
+          ]
+        }
+      },
+      {
+        "text": {
+          "type": "label",
+          "text": "#label",
+          "localize": false,
+          "color": [
+            1,
+            1,
+            1
+          ],
+          "layer": 3,
+          "shadow": true,
+          "anchor_from": "left_middle",
+          "anchor_to": "left_middle",
+          "offset": [
+            6,
+            0
+          ],
+          "bindings": [
+            {
+              "binding_type": "collection",
+              "binding_collection_name": "buttons",
+              "binding_name": "#label"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "name": {
+    "type": "edit_box",
+    "size": [
+      "100%",
+      14
+    ],
+    "text_box_name": "inventar_helfer.name",
+    "max_length": 14,
+    "text_control": "display",
+    "button_mappings": [
+      {
+        "from_button_id": "button.menu_select",
+        "to_button_id": "button.text_edit_box_selected",
+        "handle_select": true,
+        "handle_deselect": false,
+        "mapping_type": "pressed"
+      },
+      {
+        "from_button_id": "button.menu_select",
+        "to_button_id": "button.text_edit_box_selected",
+        "handle_select": false,
+        "handle_deselect": true,
+        "mapping_type": "global",
+        "consume_event": false
+      },
+      {
+        "from_button_id": "button.menu_cancel",
+        "to_button_id": "button.text_edit_box_deselected",
+        "handle_select": false,
+        "handle_deselect": true,
+        "mapping_type": "global"
+      }
+    ],
+    "bindings": [
+      {
+        "binding_name": "#name_visible",
+        "binding_name_override": "#visible"
+      }
+    ],
+    "controls": [
+      {
+        "frame": {
+          "type": "image",
+          "texture": "textures/ui/White",
+          "color": [
+            0.36,
+            0.62,
+            0.95
+          ],
+          "alpha": 1.0,
+          "keep_ratio": false,
+          "fill": true,
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "layer": 1
+        }
+      },
+      {
+        "back": {
+          "type": "image",
+          "texture": "textures/ui/White",
+          "color": [
+            0.05,
+            0.05,
+            0.06
+          ],
+          "alpha": 1.0,
+          "keep_ratio": false,
+          "fill": true,
+          "size": [
+            "100% - 2px",
+            "100% - 2px"
+          ],
+          "layer": 2
+        }
+      },
+      {
+        "display": {
+          "type": "label",
+          "text": "",
+          "localize": false,
+          "color": [
+            1,
+            1,
+            1
+          ],
+          "layer": 3,
+          "size": [
+            "100% - 8px",
+            10
+          ],
+          "anchor_from": "left_middle",
+          "anchor_to": "left_middle",
+          "offset": [
+            4,
+            0
+          ]
+        }
+      }
+    ]
+  },
+  "status": {
+    "type": "label",
+    "text": "#status",
+    "localize": false,
+    "color": [
+      1.0,
+      0.86,
+      0.45
+    ],
+    "shadow": true,
+    "size": [
+      "100%",
+      "default"
+    ],
+    "layer": 3,
+    "bindings": [
+      {
+        "binding_name": "#status"
+      },
+      {
+        "binding_name": "#status_visible",
+        "binding_name_override": "#visible"
+      }
+    ]
+  }
+}

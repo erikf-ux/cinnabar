@@ -37,8 +37,14 @@ pub const ICON_SECTION: &str = "cinnabar:extension/icon@1";
 /// Bounded icon source and decoded side length; an icon outside them shows the placeholder.
 pub const MAX_ICON_BYTES: usize = 256 * 1024;
 pub const MAX_ICON_SIDE: u32 = 256;
+/// Optional top-level JSON with a `player-mod` component's `mod.toml` and templates, so one
+/// importable file carries the screens a directory package keeps beside it:
+/// `{"manifest": "<mod.toml text>", "templates": {"ui/<name>.json": "<template text>"}}`.
+pub const SCREENS_SECTION: &str = "cinnabar:extension/screens@1";
+/// Source bytes of one embedded screens section.
+pub const MAX_SCREENS_SECTION_BYTES: usize = 1024 * 1024;
 /// Every presentation asset section stripped from executable component bytes.
-pub const COMPONENT_ASSET_SECTIONS: [&str; 7] = [
+pub const COMPONENT_ASSET_SECTIONS: [&str; 8] = [
     PANEL_BUNDLE_SECTION,
     COMPRESSED_PANEL_BUNDLE_SECTION,
     PANEL_FONT_SECTION,
@@ -46,4 +52,5 @@ pub const COMPONENT_ASSET_SECTIONS: [&str; 7] = [
     MENU_TITLE_SECTION,
     NOTICES_SECTION,
     ICON_SECTION,
+    SCREENS_SECTION,
 ];

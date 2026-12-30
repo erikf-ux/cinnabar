@@ -36,7 +36,9 @@ impl ModHost {
     /// Rejects oversized bytes, invalid imports and incompatible callbacks without running
     /// guest code.
     pub fn validate_component(bytes: &[u8]) -> Result<()> {
-        check_executable(&ComponentAssets::read(bytes)?.executable)
+        let assets = ComponentAssets::read(bytes)?;
+        embedded_package(&assets, bytes)?;
+        check_executable(&assets.executable)
     }
 
     /// Like [`Self::validate_component`], but leaves the contents of a panel bundle to the load.
@@ -125,15 +127,21 @@ impl ModHost {
     ) -> Result<Self> {
         let source = Source::Component(path.to_owned());
         let digest = Sha256::digest(bytes).into();
-        Self::prepare(
+        let package = embedded_package(&ComponentAssets::unread(bytes)?, bytes)?;
+        let authorized_grants = grants;
+        let (grants, declared) = component_authority(&authorized_grants, package.as_ref());
+        let mut host = Self::prepare(
             source,
             bytes,
             grants,
             current_settings,
-            Declared::default(),
+            declared,
             digest,
             session,
-        )
+        )?;
+        host.package = package.map(loaded);
+        host.authorized_grants = authorized_grants;
+        Ok(host)
     }
 
     /// Initializes one bounded snapshot while retaining the loader authorization ceiling.
@@ -240,11 +248,13 @@ impl ModHost {
         if self.is_revoked() && !self.needs_drawing_restart() {
             return Ok(false);
         }
+        let single_file = matches!(self.source, Source::Component(_));
         let (bytes, digest, package) = match &self.source {
             Source::Component(path) => {
                 let bytes = read_component(path)?;
                 let digest = Sha256::digest(&bytes).into();
-                (bytes, digest, None)
+                let package = embedded_package(&ComponentAssets::unread(&bytes)?, &bytes)?;
+                (bytes, digest, package)
             }
             Source::Package(dir) => {
                 let package = Package::read(dir)?;
@@ -262,17 +272,14 @@ impl ModHost {
         if self.needs_drawing_restart() {
             self.drawing_restart = DrawingRestart::Attempted;
         }
-        let (bytes, declared) = match &package {
-            Some(package) => (&package.component, declared(package)),
-            None => (&bytes, Declared::default()),
+        let bytes = match &package {
+            Some(package) if !single_file => &package.component,
+            _ => &bytes,
         };
-        let grants = package.as_ref().map_or_else(
-            || self.authorized_grants.clone(),
-            |package| self.authorized_grants.with_manifest(&package.manifest),
-        );
+        let (grants, declared) = component_authority(&self.authorized_grants, package.as_ref());
         let declarations = crate::declarations::declarations_snapshot(bytes)?;
         let declared_id = declarations.id;
-        let grants = if package.is_none() {
+        let grants = if single_file {
             let request = declarations
                 .requested?
                 .map(|request| request.drawing_permissions())
@@ -313,8 +320,8 @@ impl ModHost {
         self.declared_id = declared_id;
         self.pending_events.clear();
         self.grants = grants;
-        if let Some(package) = package {
-            self.package = Some(loaded(package));
+        if single_file || package.is_some() {
+            self.package = package.map(loaded);
         }
         self.queue_settings();
         if self.instance.has_events() {
@@ -476,6 +483,28 @@ impl ModGrants {
         }
         Ok(())
     }
+}
+
+/// The package a single component file carries in its screens section.
+fn embedded_package(assets: &ComponentAssets<'_>, bytes: &[u8]) -> Result<Option<Package>> {
+    assets
+        .screens
+        .map(|section| Package::embedded(section, bytes))
+        .transpose()
+        .context("embedded screens")
+}
+
+/// What a component may do and declares: a manifest narrows the loader's authorization.
+fn component_authority(authorized: &ModGrants, package: Option<&Package>) -> (ModGrants, Declared) {
+    package.map_or_else(
+        || (authorized.clone(), Declared::default()),
+        |package| {
+            (
+                authorized.with_manifest(&package.manifest),
+                declared(package),
+            )
+        },
+    )
 }
 
 /// Compiles executable bytes and checks their imports and callbacks without running them.
