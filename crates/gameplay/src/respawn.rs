@@ -6,6 +6,11 @@ use crate::{
 };
 use client_world::CommittedControlEvent;
 use protocol::Packet;
+use std::time::Duration;
+
+/// How long a search outlives the server reporting the player alive. Servers that finish the
+/// handshake send its ready control within a few ticks of restoring health.
+const READY_GRACE: Duration = Duration::from_millis(250);
 
 /// Where the local player's respawn handshake stands.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -13,8 +18,9 @@ enum RespawnPhase {
     /// No respawn is in progress.
     #[default]
     Settled,
-    /// A committed death or searching respawn waits for its ready control.
-    Searching,
+    /// A committed death or searching respawn waits for its ready control, or for the server to
+    /// have reported the player alive for `READY_GRACE`.
+    Searching { alive_since: Option<Duration> },
     /// A ready control applied; the server is still owed this actor's completion.
     Completing { actor: u64 },
 }
@@ -39,10 +45,30 @@ impl RespawnLifecycle {
         }
     }
 
-    /// Whether a committed death or searching respawn still waits for its ready phase.
+    /// Whether a committed death or searching respawn still waits for its ready phase, or for
+    /// the server to report the player alive again.
     #[must_use]
     pub const fn awaiting_respawn(&self) -> bool {
-        matches!(self.phase, RespawnPhase::Searching)
+        matches!(self.phase, RespawnPhase::Searching { alive_since: None })
+    }
+
+    /// Ends a search the server never completes. Minigame servers revive a player by restoring
+    /// health and teleporting, without a ready control, and expect no completion for it.
+    ///
+    /// `alive` is whether the server last reported the player alive; callers pass it every frame.
+    pub fn observe_life(&mut self, alive: bool, now: Duration) {
+        let RespawnPhase::Searching { alive_since } = &mut self.phase else {
+            return;
+        };
+        if !alive {
+            *alive_since = None;
+            return;
+        }
+        let since = *alive_since.get_or_insert(now);
+        if now.saturating_sub(since) >= READY_GRACE {
+            tracing::info!("the server revived the player without a ready respawn");
+            self.phase = RespawnPhase::Settled;
+        }
     }
 
     /// Input remains withheld until the native completion precedes it in the queue.
@@ -118,13 +144,14 @@ impl RespawnLifecycle {
         physics: &mut LocalPhysicsController,
         item_use: Option<&mut ItemUseRuntime>,
     ) {
-        if self.phase != RespawnPhase::Searching {
-            movement.begin_respawn_search(physics);
-            if let Some(item_use) = item_use {
-                item_use.retire_for_respawn();
-            }
+        if matches!(self.phase, RespawnPhase::Searching { .. }) {
+            return;
         }
-        self.phase = RespawnPhase::Searching;
+        movement.begin_respawn_search(physics);
+        if let Some(item_use) = item_use {
+            item_use.retire_for_respawn();
+        }
+        self.phase = RespawnPhase::Searching { alive_since: None };
     }
 
     /// Sends the completion a ready control owes; a refused packet leaves it owed.

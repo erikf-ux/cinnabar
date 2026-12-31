@@ -97,6 +97,10 @@ impl WorldAuthority {
     pub const fn local_player_runtime_id(&self) -> u64 {
         self.local.local_player_runtime_id
     }
+    /// Whether the server last reported the local player alive; false before its first report.
+    pub fn local_player_alive(&self) -> bool {
+        self.local.local_player_dead == Some(false)
+    }
     /// Reads the committed local movement speed.
     pub const fn local_movement_speed(&self) -> Option<f64> {
         self.local.local_movement_speed

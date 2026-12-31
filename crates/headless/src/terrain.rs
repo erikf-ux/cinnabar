@@ -714,12 +714,8 @@ impl Terrain {
             && self
                 .authority
                 .dimension_transfer_area_ready(self.authority.resolved_server_position().position);
-        self.lifecycle.advance(
-            self.authority.local_player_runtime_id(),
-            self.elapsed,
-            destination_ready,
-            net,
-        )?;
+        self.lifecycle
+            .advance(&self.authority, self.elapsed, destination_ready, net)?;
         let withhold_input = self.lifecycle.input_held();
         let hold = (withhold_input || self.lifecycle.transferring()).then(|| PhysicsFrameHold {
             registry: physics

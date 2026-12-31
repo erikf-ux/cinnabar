@@ -203,6 +203,31 @@ fn a_respawn_resets_movement_and_keeps_terrain() -> Result<()> {
     Ok(())
 }
 
+/// A server that heals a dead player in place never sends the ready control movement waits for.
+#[test]
+fn a_player_the_server_heals_in_place_moves_again() -> Result<()> {
+    let mut terrain = fixture()?;
+    let physics = registries()?;
+    let (net, mut sent) = NetworkHandle::stub_capturing_packets();
+    load_air_around_spawn(&mut terrain)?;
+    for health in [0, 20] {
+        receive(
+            &mut terrain,
+            &physics,
+            WorldEvent::Ui(UiEvent::Hud(HudEvent::Health { health })),
+        )?;
+        assert!(terrain.lifecycle.input_held());
+    }
+    let start = feet_height(&terrain);
+    for _ in 0..10 {
+        terrain.step(&physics, &net)?;
+    }
+    assert!(!terrain.lifecycle.input_held());
+    assert!(sent.drain().iter().any(is_input));
+    assert!(feet_height(&terrain) < start);
+    Ok(())
+}
+
 /// A full queue must hold later events back until the respawn completion is accepted.
 #[test]
 fn a_refused_respawn_completion_stays_owed() -> Result<()> {

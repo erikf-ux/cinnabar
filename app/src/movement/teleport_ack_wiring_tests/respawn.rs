@@ -6,6 +6,8 @@ use {super::*, gameplay::movement::flush_player_auth_inputs};
 
 #[path = "respawn/ready_order.rs"]
 mod ready_order;
+#[path = "respawn/revived.rs"]
+mod revived;
 #[path = "respawn/riptide.rs"]
 mod riptide;
 

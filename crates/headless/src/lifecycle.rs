@@ -3,7 +3,7 @@
 use crate::motion::Motion;
 use anyhow::Result;
 use client_session::{NetworkHandle, PacketSendError};
-use client_world::{CommittedControlEvent, DimensionTransfer};
+use client_world::{CommittedControlEvent, DimensionTransfer, WorldAuthority};
 use gameplay::{item_use::ItemUseRuntime, respawn::RespawnLifecycle};
 use protocol::ChangeDimensionEvent;
 use std::time::Duration;
@@ -108,14 +108,18 @@ impl Lifecycle {
         nonspatial
     }
 
-    /// Queues what the handshakes owe the server, at most one dimension step per tick.
+    /// Queues what the handshakes owe the server, at most one dimension step per tick, and ends
+    /// a respawn whose player the server already revived.
     pub fn advance(
         &mut self,
-        actor: u64,
+        authority: &WorldAuthority,
         now: Duration,
         destination_ready: bool,
         net: &NetworkHandle<usize>,
     ) -> Result<()> {
+        let actor = authority.local_player_runtime_id();
+        self.respawn
+            .observe_life(authority.local_player_alive(), now);
         if self.request_due {
             let request = protocol::respawn_request_packet(actor);
             self.request_due = admitted(net.send_dimension_packet(request))?.is_none();

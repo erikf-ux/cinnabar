@@ -36,6 +36,7 @@ fn local_death_controls_follow_accepted_health_and_actor_transitions() {
                 vec![]
             }
         );
+        assert_eq!(authority.local_player_alive(), health > 0);
     }
     authority.sync_local_player_pose(&local_health_feed());
     authority

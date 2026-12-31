@@ -26,6 +26,7 @@ pub(crate) fn advance_dimension_transfer(
     let session = Some(clock.session_generation());
     dimension_transfer.synchronize_session(session);
     respawn.synchronize_session(session);
+    respawn.observe_life(stream.authority().local_player_alive(), time.elapsed());
     let transferring = dimension_transfer.active();
     let priority = transferring.then(|| stream.resolved_server_position().position);
     stream.set_dimension_transfer_priority(priority);

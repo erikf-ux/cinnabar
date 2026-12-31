@@ -229,14 +229,14 @@ fn a_death_before_completion_replaces_the_phase_and_its_owed_actor() {
     let death = CommittedControlEvent::LocalDeath { sequence: 2 };
     for (event, actor, phase) in [
         (ready(1), 42, RespawnPhase::Completing { actor: 42 }),
-        (death, 42, RespawnPhase::Searching),
+        (death, 42, RespawnPhase::Searching { alive_since: None }),
         (ready(3), 56, RespawnPhase::Completing { actor: 56 }),
     ] {
         lifecycle.consume_nonspatial_phase(7, &event, actor, &mut movement, &mut physics, None);
         assert_eq!(lifecycle.phase, phase);
         assert_eq!(
             lifecycle.awaiting_respawn(),
-            phase == RespawnPhase::Searching
+            matches!(phase, RespawnPhase::Searching { .. })
         );
         assert!(lifecycle.input_held());
     }
@@ -251,5 +251,73 @@ fn a_death_before_completion_replaces_the_phase_and_its_owed_actor() {
     }
     assert_eq!(packets, [protocol::respawn_ready_packet(56)]);
     assert_eq!(lifecycle.phase, RespawnPhase::Settled);
+    assert!(!lifecycle.input_held());
+}
+
+/// Starts a search from a death or a searching control.
+fn searching(start: &CommittedControlEvent) -> RespawnLifecycle {
+    let mut lifecycle = RespawnLifecycle::default();
+    assert!(lifecycle.consume_nonspatial_phase(
+        7,
+        start,
+        42,
+        &mut MovementTicker::default(),
+        &mut LocalPhysicsController::default(),
+        None
+    ));
+    assert!(lifecycle.awaiting_respawn());
+    lifecycle
+}
+
+#[test]
+fn a_player_reported_alive_stops_waiting_for_a_ready_control() {
+    let at = Duration::from_millis;
+    for start in [
+        CommittedControlEvent::LocalDeath { sequence: 1 },
+        control(1, 0, [0.0; 3]),
+    ] {
+        let mut lifecycle = searching(&start);
+        lifecycle.observe_life(false, at(10_000));
+        assert!(lifecycle.input_held() && lifecycle.awaiting_respawn());
+
+        // Dying again restarts the wait.
+        lifecycle.observe_life(true, at(10_000));
+        assert!(lifecycle.input_held() && !lifecycle.awaiting_respawn());
+        lifecycle.observe_life(false, at(10_200));
+        assert!(lifecycle.awaiting_respawn());
+
+        lifecycle.observe_life(true, at(10_300));
+        lifecycle.observe_life(true, at(10_549));
+        assert!(lifecycle.input_held());
+        lifecycle.observe_life(true, at(10_550));
+        assert!(!lifecycle.input_held());
+        lifecycle
+            .queue_completion::<Packet>(|_| panic!("a revival owes no completion"))
+            .unwrap();
+    }
+}
+
+#[test]
+fn being_alive_never_cancels_an_owed_completion() {
+    let mut lifecycle = searching(&CommittedControlEvent::LocalDeath { sequence: 1 });
+    lifecycle.observe_life(true, Duration::ZERO);
+    assert!(!lifecycle.consume_nonspatial_phase(
+        7,
+        &control(2, 1, [0.0; 3]),
+        42,
+        &mut MovementTicker::default(),
+        &mut LocalPhysicsController::default(),
+        None
+    ));
+    lifecycle.observe_life(true, Duration::from_secs(9));
+    assert!(lifecycle.input_held());
+    let mut packets = Vec::new();
+    lifecycle
+        .queue_completion::<Packet>(|packet| {
+            packets.push(packet);
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(packets, [protocol::respawn_ready_packet(42)]);
     assert!(!lifecycle.input_held());
 }
