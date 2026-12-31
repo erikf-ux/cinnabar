@@ -3,9 +3,9 @@ name: Eigener Bau Mac
 # Builds this fork's Intel Mac version. GitHub has too few Mac machines at times, so several kinds
 # wait in parallel and any one of them is enough. It publishes nothing, uses no secrets and can
 # only read the repository.
+# It runs only on request: this fork is played on Windows.
 on:
-  push:
-    branches: [inventar-helfer]
+  workflow_dispatch:
 
 concurrency:
   group: eigener-bau-mac-${{ github.sha }}
