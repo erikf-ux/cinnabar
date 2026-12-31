@@ -583,10 +583,33 @@ impl MovementTicker {
         self.release.held_release = Some(HeldRelease {
             tick,
             packets,
-            facing_sent: false,
+            // A written input's receipt has passed and never comes again.
+            facing_sent: self.input_was_written(tick),
             use_modifier: None,
             riptide: None,
         });
+    }
+
+    /// Whether the completed `tick` has left both the outbox and the transport.
+    fn input_was_written(&self, tick: u64) -> bool {
+        tick <= self.completed_tick()
+            && !self
+                .queues
+                .outbox
+                .iter()
+                .chain(self.queues.pending_sends.iter().map(|send| &send.sample))
+                .any(|sample| sample.snapshot.tick == tick)
+    }
+
+    /// Lets later ticks go without the receipts still missing.
+    pub(super) fn abandon_pending_sends(&mut self) {
+        self.queues.pending_sends.clear();
+        if let Some(held) = self.release.held_release.as_ref()
+            && self.input_was_written(held.tick)
+        {
+            self.confirm_held_release_facing(held.tick);
+        }
+        self.refresh_outbox_reconciliation();
     }
 
     /// Binds a predicted launch to its held release, so discarding the fence cancels both.

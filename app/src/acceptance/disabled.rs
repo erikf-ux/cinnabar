@@ -8,6 +8,11 @@
 pub(crate) struct AcceptanceRun;
 
 impl AcceptanceRun {
+    /// No evidence run exists in this build configuration.
+    pub(crate) const fn enabled(&self) -> bool {
+        false
+    }
+
     /// Reports the absence of a configured acceptance deadline to the movement adapter.
     pub(crate) fn deadline_reached(&self, _now: web_time::Instant) -> bool {
         false

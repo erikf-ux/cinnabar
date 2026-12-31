@@ -1,6 +1,7 @@
-//! Servers that take a life and give it back without finishing the respawn handshake.
+//! Whatever silences a playing client's movement ends without a new session.
 use super::*;
 use client_session::CapturedPackets;
+use gameplay::movement::PhysicsAuthorityFault;
 
 /// A session in open air, where a player whose input flows falls and reports its turning.
 struct Playing {
@@ -18,9 +19,10 @@ impl Playing {
         let mut app = wiring_app(authorized_ticker(false), physics);
         app.world_mut()
             .resource_mut::<ClientWorld>()
-            .set_stream(stream_of_air());
+            .set_stream(respawn::stream_of_air());
         let (network, wire) = NetworkHandle::<PackApplication>::stub_capturing_packets();
         app.insert_resource(network)
+            .insert_resource(AcceptanceRun::new(None, None, false))
             .insert_resource(client_presentation::camera::AutoFly::new(false))
             .init_resource::<client_state::SemanticInputSnapshot>()
             .add_systems(
@@ -213,4 +215,23 @@ fn a_dead_player_stays_silent_and_a_ready_control_still_precedes_its_input() {
     game.play(4);
     assert_eq!(game.completions, 1);
     assert_eq!(game.play(5).len(), 5);
+}
+
+/// A fault used to end movement until the player rejoined.
+#[test]
+fn a_movement_fault_is_a_pause() {
+    let mut game = Playing::start();
+    let world = game.app.world_mut();
+    world
+        .resource_mut::<MovementTicker>()
+        .record_physics_fault(PhysicsAuthorityFault::OutboxOverflow);
+    world.resource_mut::<LocalPhysicsController>().deactivate();
+    assert!(game.play(19).is_empty());
+    // A server that moves the player meanwhile still decides where it goes on.
+    game.teleport();
+    game.play(4);
+    let inputs = game.play(5);
+    assert_eq!(inputs.len(), 5);
+    assert_eq!(inputs[4][0], game.yaw);
+    assert!(inputs[0][1] < 90.0 && inputs[0][1] > 85.0, "{inputs:?}");
 }

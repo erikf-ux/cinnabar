@@ -76,6 +76,10 @@ pub(crate) fn advance_local_physics(
     if acceptance.deadline_reached(Instant::now()) {
         movement_ticker.begin_terminal_drain();
     }
+    // An evidence run reports a fault instead of playing on.
+    if !auto_fly.enabled() && !acceptance.enabled() {
+        movement_ticker.restart_stopped(time.delta(), &mut physics);
+    }
     if auto_fly.enabled() || !physics.is_active() {
         locals.reset();
         return;

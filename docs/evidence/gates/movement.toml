@@ -371,6 +371,14 @@ summary = "HandledTeleport acknowledgement of correction snaps and respawns is o
 closes_when = "A version-matched capture sets which events acknowledge and for how long."
 
 [[gap]]
+id = "movement-revival-without-respawn"
+kind = "unverified"
+gate = "P3-MOVEMENT"
+paths = ["crates/gameplay/src/respawn.rs"]
+summary = "A dead player the server heals without a ready respawn moves again after a provisional quarter second."
+closes_when = "A retail capture of such a server shows when input resumes."
+
+[[gap]]
 id = "movement-prediction-start-tick"
 kind = "provisional"
 gate = "P3-MOVEMENT"

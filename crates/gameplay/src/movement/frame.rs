@@ -9,7 +9,7 @@ use super::{
 use protocol::ClientInputLock;
 use semantic_input::ActionPhase;
 use std::time::Duration;
-use tracing::debug;
+use tracing::{debug, warn};
 
 /// The camera's own yaw for a wrapped player yaw. Vanilla never wraps it, so it lies in
 /// `(-270, 90]`.
@@ -133,6 +133,8 @@ pub struct LocomotionState {
     /// Last active device; suspended input keeps reporting it.
     input_mode: protocol::PlayerInputMode,
     previous_blocker: Option<String>,
+    /// Consecutive due ticks that met a blocker.
+    blocked_ticks: u64,
     /// A deferred press belongs to one session and one vehicle.
     pending_dismount: Option<PendingDismount>,
     /// This frame runs no ticks while a requested dismount waits for seated movement already
@@ -746,6 +748,7 @@ impl LocomotionState {
             );
         }
         let authority_fault = physics_authority_fault_for_frame(&frame);
+        self.note_blocked_ticks(blocker.as_deref(), frame.due_ticks);
         if blocker != self.previous_blocker {
             if authority_fault.is_none()
                 && let Some(blocker) = blocker.as_deref()
@@ -781,6 +784,23 @@ impl LocomotionState {
             SpanEnd::RideEnded
         } else {
             SpanEnd::Ran
+        }
+    }
+
+    /// Records once why ticks have waited for five seconds, so a log explains a player who
+    /// cannot move. Frames without a due tick say nothing about terrain.
+    fn note_blocked_ticks(&mut self, blocker: Option<&str>, due: u64) {
+        const LONG_WAIT_TICKS: u64 = 100;
+        let Some(blocker) = blocker else {
+            if due > 0 {
+                self.blocked_ticks = 0;
+            }
+            return;
+        };
+        let waited = self.blocked_ticks;
+        self.blocked_ticks = waited.saturating_add(due);
+        if waited < LONG_WAIT_TICKS && self.blocked_ticks >= LONG_WAIT_TICKS {
+            warn!(%blocker, "local movement has waited five seconds for the world around it");
         }
     }
 

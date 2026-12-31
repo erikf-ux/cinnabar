@@ -31,6 +31,7 @@ mod mining_inventory;
 mod outbox;
 mod physics;
 mod prediction_sync;
+mod recovery;
 mod requested_breaks;
 mod respawn;
 pub mod session_blocks;
@@ -225,6 +226,8 @@ pub struct MovementTicker {
     staged: StagedInput,
     /// Recent tick-end states, the single source of build actions' pre-tick state.
     tick_ends: outbox::TickEnds,
+    /// How long no tick could run; see [`Self::restart_stopped`].
+    stopped_for: Duration,
 }
 
 #[cfg(test)]
@@ -292,6 +295,7 @@ impl MovementTicker {
                 touch_interaction_model: protocol::PlayerInteractionModel::default(),
             },
             tick_ends: outbox::TickEnds::default(),
+            stopped_for: Duration::ZERO,
         }
     }
 
@@ -328,6 +332,7 @@ impl MovementTicker {
         self.clear_pending_teleport_ack();
         self.stop_emote();
         self.anchor_tick_end(initial_position);
+        self.stopped_for = Duration::ZERO;
     }
 
     pub fn deactivate(&mut self) {

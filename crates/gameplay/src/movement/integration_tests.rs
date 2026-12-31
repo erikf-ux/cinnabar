@@ -32,6 +32,7 @@ mod held_correction;
 mod input_lock_sources;
 mod interact_rotation;
 mod kept_body;
+mod recovery;
 mod refused_sprint;
 mod replay_live_speed;
 mod riptide;
