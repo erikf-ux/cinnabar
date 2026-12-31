@@ -38,7 +38,7 @@ fn chest() -> (player_state::PlayerState, UiRuntime) {
     let mut ui = inventory_session(&mut player);
     let ledger = player.inventory.ledger_mut();
     ledger.apply_registry(&ItemRegistryEvent {
-        entries: protocol::vanilla_item_registry().into(),
+        entries: protocol::vanilla_item_registry(),
     });
     let slots = |count: usize, first: i32| -> std::sync::Arc<[NetworkItemStack]> {
         (0..count)
