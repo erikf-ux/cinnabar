@@ -413,6 +413,80 @@ async fn reanchor_cancels_an_admitted_but_unstarted_physics_send_before_socket_w
     worker.await.unwrap();
 }
 
+/// Movement resolves its sends in queue order and waits for each one, so a cancellation that
+/// overtakes an earlier receipt would leave it waiting for the rest of the session.
+#[tokio::test]
+async fn a_reanchor_while_a_batch_is_built_keeps_physics_receipts_in_queue_order() {
+    let identity = |tick, epoch| protocol::PhysicsSendIdentity {
+        session_generation: SessionGeneration::new(7),
+        tick: PhysicsTick::new(tick),
+        admission_id: tick,
+        reanchor_epoch: PositionAuthorityGeneration::new(epoch),
+    };
+    // One frame holds four ticks. The reanchor lands after the batch took the first, so the
+    // following two are stale by the time it reaches them.
+    let frame = [
+        (identity(101, 0), 0, true),
+        (identity(102, 0), 1, false),
+        (identity(103, 0), 1, false),
+        (identity(104, 1), 1, true),
+    ];
+    let (commands, command_rx) = mpsc::channel(COMMAND_CAPACITY);
+    let mut authorities = Vec::new();
+    for (identity, epoch, _) in frame {
+        let (reanchor, reanchor_rx) = watch::channel(PositionAuthorityGeneration::new(epoch));
+        authorities.push(reanchor);
+        commands
+            .try_send(NetworkCommand::Send {
+                packet: test_packet(),
+                sub_chunk: None,
+                chat: None,
+                physics: Some(identity),
+                physics_reanchor: Some(reanchor_rx),
+                interaction: None,
+            })
+            .unwrap();
+    }
+    commands
+        .try_send(NetworkCommand::FlushFrame {
+            cache_opportunity: false,
+        })
+        .unwrap();
+    let sends = Arc::new(AtomicUsize::new(0));
+    let (control_event_tx, mut controls) = mpsc::channel(CONTROL_EVENT_CAPACITY);
+    let (world_event_tx, _world_events) = mpsc::channel(WORLD_EVENT_CAPACITY);
+    let (shutdown, shutdown_rx) = watch::channel(false);
+    let worker = tokio::spawn(run_network_pump(
+        CountingSendSession {
+            sends: Arc::clone(&sends),
+        },
+        NetworkSequencer::new(SessionGeneration::new(7), 0, 42),
+        command_rx,
+        control_event_tx,
+        world_event_tx,
+        shutdown_rx,
+    ));
+
+    for (expected, _, written) in frame {
+        let event = tokio::time::timeout(Duration::from_secs(1), controls.recv())
+            .await
+            .expect("every physics send is resolved")
+            .expect("the session is running");
+        let resolved = match event {
+            NetworkControlEvent::PhysicsPacketSent { identity } => (identity, true),
+            NetworkControlEvent::PhysicsPacketCancelled {
+                identity,
+                definitely_unsent: true,
+            } => (identity, false),
+            _ => panic!("only physics sends are queued"),
+        };
+        assert_eq!(resolved, (expected, written));
+    }
+    assert_eq!(sends.load(Ordering::SeqCst), 2);
+    shutdown.send_replace(true);
+    worker.await.unwrap();
+}
+
 #[tokio::test]
 async fn physics_send_ack_is_emitted_only_after_successful_socket_write() {
     let identity = protocol::PhysicsSendIdentity {

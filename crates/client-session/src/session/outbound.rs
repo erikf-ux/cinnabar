@@ -102,10 +102,14 @@ impl QueuedPacket {
 }
 
 /// What to publish for one packet once its batch is written.
+#[derive(Default)]
 struct Receipt {
     sub_chunk: Option<SubChunkRequestReceipt>,
     chat: Option<ChatPacketSend>,
     physics: Option<PhysicsSendIdentity>,
+    /// A physics packet the batch left out after an earlier one joined it. Movement resolves
+    /// its sends in queue order, so the cancellation waits for that earlier receipt.
+    cancelled_physics: Option<PhysicsSendIdentity>,
     trace_line: Option<String>,
 }
 
@@ -232,7 +236,7 @@ where
     W: FnMut(&str),
 {
     let mut packets = Vec::with_capacity(frame.len());
-    let mut receipts = Vec::with_capacity(frame.len());
+    let mut receipts: Vec<Receipt> = Vec::with_capacity(frame.len());
     for queued in frame {
         if protocol::is_experience_packet(&queued.packet) && !experience_gate.enabled() {
             continue;
@@ -241,6 +245,13 @@ where
         if let (Some(identity), Some(reanchor)) = (queued.physics, queued.physics_reanchor.as_ref())
             && *reanchor.borrow() != identity.reanchor_epoch
         {
+            if receipts.iter().any(|receipt| receipt.physics.is_some()) {
+                receipts.push(Receipt {
+                    cancelled_physics: Some(identity),
+                    ..Receipt::default()
+                });
+                continue;
+            }
             if !send_control_event_or_cancel(
                 control_event_tx,
                 shutdown_rx,
@@ -270,6 +281,7 @@ where
             sub_chunk: queued.sub_chunk,
             chat: queued.chat,
             physics: queued.physics,
+            cancelled_physics: None,
             trace_line: line,
         });
     }
@@ -373,6 +385,19 @@ async fn publish_receipt<P, W: FnMut(&str)>(
             control_event_tx,
             shutdown_rx,
             NetworkControlEvent::PhysicsPacketSent { identity },
+        )
+        .await
+    {
+        return false;
+    }
+    if let Some(identity) = receipt.cancelled_physics
+        && !send_control_event_or_cancel(
+            control_event_tx,
+            shutdown_rx,
+            NetworkControlEvent::PhysicsPacketCancelled {
+                identity,
+                definitely_unsent: true,
+            },
         )
         .await
     {
