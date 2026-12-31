@@ -814,7 +814,7 @@ fn the_packed_helper_sorts_at_the_pace_set_in_its_menu() {
 #[test]
 fn held_buttons_follow_messages_and_focus() {
     #[derive(Resource, Default)]
-    struct Seen(Held, f32);
+    struct Seen(Held);
     #[derive(Resource)]
     struct Focused(bool);
     let mut app = App::new();
@@ -825,8 +825,8 @@ fn held_buttons_follow_messages_and_focus() {
         .add_systems(
             Update,
             |mut input: Input, focused: Res<Focused>, mut seen: ResMut<Seen>| {
-                let (held, wheel) = input.update(focused.0);
-                *seen = Seen(held, wheel);
+                let (held, _) = input.update(focused.0);
+                *seen = Seen(held);
             },
         );
     let press = |app: &mut App, state| {

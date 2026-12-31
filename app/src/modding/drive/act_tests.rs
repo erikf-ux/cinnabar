@@ -43,6 +43,15 @@ const USE: u8 = 2;
 
 /// A guest that requests a tap on every frame and traps when it is refused.
 fn tapping_host(connection: u64) -> ModHost {
+    let grants = ModGrants {
+        act: true,
+        ..Default::default()
+    };
+    calling_host(connection, "act", "use-item", grants)
+}
+
+/// A guest that calls one host function on every frame and traps when it is refused.
+fn calling_host(connection: u64, interface: &str, function: &str, grants: ModGrants) -> ModHost {
     let (name, version) = include_str!("../../../../crates/mod-api/wit/extension.wit")
         .lines()
         .next()
@@ -53,9 +62,9 @@ fn tapping_host(connection: u64) -> ModHost {
         .unwrap();
     let guest = format!(
         r#"(component
-  (import "{name}/act@{version}" (instance $act
-    (export "use-item" (func (result (result (error string)))))))
-  (alias export $act "use-item" (func $use))
+  (import "{name}/{interface}@{version}" (instance $act
+    (export "{function}" (func (result (result (error string)))))))
+  (alias export $act "{function}" (func $use))
   (core module $memory-module
     (memory (export "memory") 1)
     (func (export "realloc") (param i32 i32 i32 i32) (result i32) i32.const 4096))
@@ -77,15 +86,7 @@ fn tapping_host(connection: u64) -> ModHost {
   (func (export "init") (canon lift (core func $run "init")))
   (func (export "frame") (canon lift (core func $run "frame"))))"#
     );
-    live_host(
-        connection,
-        "act.wasm",
-        &guest,
-        ModGrants {
-            act: true,
-            ..Default::default()
-        },
-    )
+    live_host(connection, "act.wasm", &guest, grants)
 }
 
 /// Loads a typed guest with the session identity that owns its callbacks.
@@ -269,6 +270,54 @@ fn a_tap_reaches_sessions_with_and_without_a_destination_identity() {
             assert_eq!(uses[0].action, ItemUseAction::ClickBlock, "{case}");
             assert!(play.frame(1, &[], &[]).is_empty(), "one tap a tick, {case}");
         }
+    }
+}
+
+/// A panel its own mod closes on a key gives the mouse and keyboard back, even when the window
+/// lost focus meanwhile. A mod closing it unasked does not take them.
+#[test]
+fn a_mod_closing_its_panel_on_a_key_returns_to_the_game() {
+    for pressed in [true, false] {
+        let mut play = Play::start(None, at_floor(), true, true);
+        let connection = play
+            .world
+            .resource::<session_world::ClientWorld>()
+            .stream()
+            .unwrap()
+            .authority()
+            .actor_session_id();
+        let controls = ModGrants {
+            controls: true,
+            ..Default::default()
+        };
+        let shown = ModHost::load_snapshot_with_grants(
+            Path::new("panel.wat"),
+            super::super::input::focus_tests::fixture().as_bytes(),
+            controls.clone(),
+        )
+        .unwrap();
+        let mut closing = calling_host(connection, "panel", "close", controls);
+        closing.set_panel_open(true);
+        let mut runtime = ModRuntime::new(closing, HostMetadata::environment(0));
+        runtime.hosts.use_scheduling_clock(|| Duration::ZERO);
+        play.world.insert_resource(runtime);
+        let mut presentation = play.world.resource_mut::<UiPresentationResource>();
+        let mod_ui = presentation.mod_ui_mut();
+        mod_ui
+            .set_mod_panel(mod_ui::PanelUiOwner::Environment(0), shown.panel())
+            .unwrap();
+        mod_ui.set_mod_panel_open(true);
+        let mut focus = client_state::CursorFocus::default();
+        focus.begin_frame(false);
+        focus.begin_frame(true);
+        focus.record_activation(pressed);
+        assert!(!focus.capture_allowed());
+        play.world.insert_resource(focus);
+        play.frame(1, &[], &[]);
+        let presentation = play.world.resource::<UiPresentationResource>();
+        assert!(!presentation.mod_ui().mod_panel_open());
+        let focus = play.world.resource::<client_state::CursorFocus>();
+        assert_eq!(focus.capture_allowed(), pressed);
     }
 }
 

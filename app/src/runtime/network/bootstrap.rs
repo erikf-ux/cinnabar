@@ -169,7 +169,12 @@ pub(super) fn apply(
     bind_session_generation(clock, weather, session_generation);
     client_runtime::session::begin_session(ui_runtime, &mut player_runtime, session_generation);
     let local_player_uuid = identity.player_uuid();
-    ui_runtime.set_chat_identity(identity.display_name.into(), identity.xuid.into());
+    let xuid: std::sync::Arc<str> = identity.xuid.into();
+    ui_runtime
+        .session
+        .player_roster
+        .set_own(std::sync::Arc::clone(&xuid), local_player_uuid);
+    ui_runtime.set_chat_identity(identity.display_name.into(), xuid);
     ui_runtime.session.player_roster.set_level_name(level_name);
     movement_effects.begin_session(session_generation);
     movement_speed.begin_session(session_generation, bootstrap.dimension);

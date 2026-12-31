@@ -41,7 +41,7 @@ pub(super) fn drive_mod(
     player_runtime: bevy::prelude::Res<client_state::PlayerRuntime>,
     mut extension: Option<ResMut<ModRuntime>>,
     keys: Res<ButtonInput<KeyCode>>,
-    focus: Option<Res<client_state::CursorFocus>>,
+    mut focus: Option<ResMut<client_state::CursorFocus>>,
     driven: Option<Res<client_state::DrivenInput>>,
     mut windows: Query<(&mut Window, Option<&CursorOptions>), With<PrimaryWindow>>,
     mut ui: ResMut<UiRuntimeResource>,
@@ -777,9 +777,18 @@ pub(super) fn drive_mod(
         {
             handle.close();
         }
+        let panel_was_open = presentation.mod_ui().mod_panel_open();
         client_shell::ui_resources::update(&mut presentation, |presentation| {
             present_frame_panel(&mut extension, presentation)
         });
+        // A mod that closes its panel on a key returns to the game like Escape does. Without
+        // this, gameplay stays locked out after the window lost focus with the panel open.
+        if panel_was_open
+            && !presentation.mod_ui().mod_panel_open()
+            && let Some(focus) = focus.as_deref_mut()
+        {
+            focus.authorize_screen_return();
+        }
     }
     let hosts = &extension.hosts;
     client_shell::ui_resources::update(&mut presentation, |presentation| {

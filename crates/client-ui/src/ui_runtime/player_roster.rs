@@ -26,6 +26,8 @@ pub struct PlayerRoster {
     contributors: Arc<HashSet<String>>,
     reported_uuids: HashSet<[u8; 16]>,
     unverified: Arc<HashSet<String>>,
+    /// The XUID and UUID this session plays as.
+    own: Option<(Arc<str>, Option<[u8; 16]>)>,
     hide_badges: bool,
     rows: Vec<RosterRow>,
     presentation: HashMap<[u8; 16], RowPresentation>,
@@ -151,6 +153,22 @@ impl PlayerRoster {
         }
     }
 
+    /// Names the player at this screen, whose own badge is never the grey one here. Only this
+    /// display changes: other players still see what the API reports.
+    pub fn set_own(&mut self, xuid: Arc<str>, uuid: Option<[u8; 16]>) {
+        let own = Some((xuid, uuid));
+        if self.own != own {
+            self.own = own;
+            self.rebadge();
+        }
+    }
+
+    fn is_own(&self, xuid: &str, uuid: &[u8; 16]) -> bool {
+        self.own.as_ref().is_some_and(|(own_xuid, own_uuid)| {
+            (!xuid.is_empty() && **own_xuid == *xuid) || own_uuid.as_ref() == Some(uuid)
+        })
+    }
+
     /// One tab-list row per entry, in roster order.
     pub fn rows(&self) -> &[RosterRow] {
         &self.rows
@@ -191,13 +209,13 @@ impl PlayerRoster {
     }
 
     /// The badge this roster identity shows while it is reported and badges are not hidden.
-    /// An unverified build shows as one even for a contributor.
+    /// An unverified build shows as one even for a contributor, except to its own player.
     pub fn badge(&self, xuid: &str, uuid: &[u8; 16]) -> Option<Badge> {
         let shown = self.has_visible_badges()
             && ((!xuid.is_empty() && self.reported.contains(xuid))
                 || self.reported_uuids.contains(uuid));
         shown.then(|| {
-            if listed(&self.unverified, xuid, uuid) {
+            if listed(&self.unverified, xuid, uuid) && !self.is_own(xuid, uuid) {
                 Badge::Unverified
             } else if listed(&self.contributors, xuid, uuid) {
                 Badge::Contributor
@@ -350,6 +368,13 @@ mod tests {
         ])));
         let [gem, contributor, grey] =
             [Badge::Gem, Badge::Contributor, Badge::Unverified].map(Some);
+        assert_eq!(own(&roster), [contributor, grey, grey]);
+        // Players see their own gem in colour, by XUID or UUID, and everyone else's as reported.
+        roster.set_own("22".into(), None);
+        assert_eq!(own(&roster), [contributor, gem, grey]);
+        roster.set_own("".into(), Some(uuid.into_bytes()));
+        assert_eq!(own(&roster), [contributor, grey, contributor]);
+        roster.set_own("99".into(), None);
         assert_eq!(own(&roster), [contributor, grey, grey]);
         roster.set_show_badges(false);
         assert_eq!(own(&roster), [None; 3]);
