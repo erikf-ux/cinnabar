@@ -826,19 +826,19 @@ fn the_packed_helper_runs_the_game_at_the_chosen_performance() {
     game.play(&["KeyM"], Vec::new());
     let mut menu = Menu::new();
     let mut seen = 0;
-    for page in 0..5 {
+    for page in 0..6 {
         menu.click(&mut game, &format!("page_{page}"), 0.5);
         let places = menu.draw(&game, Some(&format!("menu-page-{page}")));
         seen += places
             .keys()
             .filter_map(|key| key.strip_prefix("mod.control:")?.parse::<usize>().ok())
-            .filter(|control| *control >= 5)
+            .filter(|control| *control >= 6)
             .count();
         for [x, y, w, h] in places.values() {
             assert!(*x >= 0.0 && *y >= 0.0 && x + w <= 1280.0 && y + h <= 800.0);
         }
     }
-    assert_eq!(seen, game.host.panel().unwrap().controls.len() - 5);
+    assert_eq!(seen, game.host.panel().unwrap().controls.len() - 6);
 
     menu.click(&mut game, "page_0", 0.5);
     menu.click(&mut game, "profile", 0.5);
