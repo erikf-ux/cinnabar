@@ -27,6 +27,7 @@ mod formatting_colors;
 mod fragment;
 pub use fragment::{CachedFragment, CachedFragmentTextures, normalize_fragment};
 pub mod glass;
+mod glass_skin;
 pub mod host_edit;
 pub mod item_renderer;
 #[cfg(test)]
@@ -471,6 +472,8 @@ pub struct ScreenArt<'a> {
     pub edit: Option<host_edit::Feedback>,
     /// Multiplies node opacity across the whole rendered screen when set.
     pub opacity_scale: Option<f32>,
+    /// Redraws a container screen's own art as glass.
+    pub glass: Option<ui::container_glass::ContainerGlass>,
     /// Caller nodes painted above the screen (the held stack).
     pub overlay: &'a [DrawNode],
 }
@@ -901,7 +904,7 @@ impl Canvas<'_> {
             let text = formatted.as_deref().unwrap_or(text);
             let style = TextPaint {
                 edit: feedback,
-                color: alpha(*color),
+                color: alpha(self.art.glass.map_or(*color, |glass| glass.label(*color))),
                 shadow: if *shadow {
                     self.metrics.shadow()
                 } else {
@@ -938,6 +941,9 @@ impl Canvas<'_> {
                 } => {
                     let uv = drawn.uv.unwrap_or(*uv);
                     let color = drawn.color.unwrap_or(*color);
+                    if canvas.glass_sprite(node, &drawn, texture, opacity)? {
+                        return Ok(());
+                    }
                     if canvas.paint_native_sprite(
                         texture,
                         uv,

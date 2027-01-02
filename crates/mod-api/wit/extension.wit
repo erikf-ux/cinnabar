@@ -1141,6 +1141,7 @@ interface render {
 /// Grants: `screen` for cells and mutations; layout, held-modifiers and elapsed-seconds need no grant.
 interface screen {
     use cinnabar:server-experience/ui@1.5.0.{value, gui-size};
+    use render.{rgba};
 
     /// A rectangle in GUI units, from the top left of the screen root.
     record rect {
@@ -1192,6 +1193,21 @@ interface screen {
     /// Draws `template` beside every container screen, laid out over the whole root but drawn
     /// and hit only outside `gui` and the exclusions; none removes it.
     set-overlay: func(template: option<string>) -> result<_, string>;
+    /// A glass look for container screens: rounded translucent panels over the blurred world,
+    /// with rounded slots, buttons and hover texts to match.
+    record glass-style {
+        /// Blur of the world behind the panels in GUI pixels, 0–32.
+        blur: f32,
+        /// Panel colour; its alpha is how much of the world it covers. Dark grey labels turn
+        /// light over a dark tint.
+        tint: rgba,
+        /// Corner radius of the panels in GUI pixels, 0–16; slots and buttons round less.
+        radius: f32,
+    }
+    /// Draws the art of container screens as glass while set; none restores their own. Layout,
+    /// presses and art the client does not know as a panel, slot, button or tab stay as they
+    /// are, and a server pack's replacements of those are covered too.
+    set-glass: func(style: option<glass-style>) -> result<_, string>;
     /// Draws `template` over the open container screen, which stays open and is hidden while
     /// the view is up; none, Escape or closing the container returns. Errs while no container
     /// screen is up.

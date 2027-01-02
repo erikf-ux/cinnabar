@@ -507,6 +507,7 @@ fn set_mod_view(presentation: &mut UiPresentationRuntime, shown: bool) {
         overlay: None,
         view: Some(&view),
         focus: None,
+        glass: None,
         data: &server_experience::screen::Modal::default(),
     }));
 }

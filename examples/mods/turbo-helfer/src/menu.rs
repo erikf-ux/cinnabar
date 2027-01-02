@@ -4,6 +4,7 @@ use crate::boost::{
     MAX_BLOCKS, MAX_DROPS, MAX_MOBS, MAX_PARTICLE_BLOCKS, MAX_PARTICLES, MAX_PLAYER_BLOCKS,
     MAX_PLAYERS, MAX_VIEW, MIN_PARTICLES, VIEW_OFF,
 };
+use crate::glass::{MAX_BLUR, MAX_COVER, MAX_ROUND};
 use crate::presets::{MAX_GAMMA, MAX_SPEED, MAX_ZOOM, MIN_SPEED, MIN_ZOOM, Settings};
 use serde_json::{Value, json};
 
@@ -39,7 +40,7 @@ pub struct Shown<'a> {
 }
 
 /// Shown in the title, so a player sees which file is running; `mod.toml` has the same.
-const VERSION: &str = "2.0.0";
+const VERSION: &str = "2.1.0";
 
 const WIDTH: f64 = 300.0;
 const ROW: f64 = 16.0;
@@ -272,6 +273,33 @@ const PAGES: [(&str, &[Item]); 5] = [
                 [MIN_SPEED, MAX_SPEED, 1.0],
                 " /s",
                 High("max"),
+            ),
+            Gap,
+            Switch("glass", "Glas-Design", |s| &mut s.glass.on),
+            Switch("glass_dark", "Dunkles Glas", |s| &mut s.glass.dark),
+            Slider(
+                "glass_cover",
+                "Glas-Deckkraft",
+                |s| &mut s.glass.cover,
+                [0.0, MAX_COVER, 5.0],
+                " %",
+                Plain,
+            ),
+            Slider(
+                "glass_blur",
+                "Glas-Unschärfe",
+                |s| &mut s.glass.blur,
+                [0.0, MAX_BLUR, 1.0],
+                "",
+                Plain,
+            ),
+            Slider(
+                "glass_round",
+                "Rundung",
+                |s| &mut s.glass.round,
+                [0.0, MAX_ROUND, 1.0],
+                "",
+                Plain,
             ),
         ],
     ),

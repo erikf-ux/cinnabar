@@ -41,6 +41,7 @@ fn same_screens(actual: &ModScreens, expected: &ModScreens) {
         overlay,
         view,
         focus,
+        glass,
         data,
     } = actual;
     let host_screen::Modal {
@@ -53,6 +54,7 @@ fn same_screens(actual: &ModScreens, expected: &ModScreens) {
     assert_eq!(overlay, &expected.overlay);
     assert_eq!(view, &expected.view);
     assert_eq!(focus, &expected.focus);
+    assert_eq!(glass, &expected.glass);
     assert_eq!(template, &expected.data.template);
     assert_eq!(collections, &expected.data.collections);
     assert_eq!(values, &expected.data.values);
@@ -724,4 +726,40 @@ fn screen_cells_outlive_an_owners_layout_and_clear_on_close_and_revocation() {
     instance.set_cells(Some(ScreenCells::default()));
     instance.revoke();
     assert!(instance.store.data().events.cells.is_none());
+}
+
+/// A glass look is staged within its bounds, kept until replaced and needs the screen grant.
+#[test]
+fn a_glass_look_stays_within_its_bounds() {
+    let style = |blur, alpha, radius| screen::GlassStyle {
+        blur,
+        tint: screen::Rgba {
+            r: 0.0,
+            g: 0.5,
+            b: 1.0,
+            a: alpha,
+        },
+        radius,
+    };
+    let mut state = state();
+    state
+        .set_glass(Some(style(12.0, 0.4, 10.0)))
+        .unwrap()
+        .unwrap();
+    let glass = staged(&state).glass.unwrap();
+    assert_eq!((glass.blur, glass.radius), (12.0, 10.0));
+    assert_eq!(glass.tint, [0, 128, 255, 102]);
+    for wrong in [
+        style(33.0, 0.4, 10.0),
+        style(f32::NAN, 0.4, 10.0),
+        style(12.0, 1.5, 10.0),
+        style(12.0, 0.4, 17.0),
+    ] {
+        assert!(state.set_glass(Some(wrong)).unwrap().is_err());
+    }
+    assert_eq!(staged(&state).glass, Some(glass));
+    state.set_glass(None).unwrap().unwrap();
+    assert!(staged(&state).glass.is_none());
+    state.grants.screen = false;
+    assert!(state.set_glass(None).unwrap().is_err());
 }

@@ -370,6 +370,13 @@ summary = "The frame time that performance options save, and crowds entering and
 closes_when = "A crowded server is played with and without the options on a slow and a fast GPU, with frame times recorded and no flicker at the limits."
 
 [[gap]]
+id = "mod-api-container-glass"
+kind = "unverified"
+paths = ["crates/ui-engine/src/engine/glass_skin.rs", "crates/ui/src/container_glass.rs"]
+summary = "The glass look of container screens is checked with synthetic art only, not with the vanilla pack, every container type or server packs."
+closes_when = "Live captures of each container type with vanilla art, in light and dark glass and with a server pack, show readable labels and no leftover panel art."
+
+[[gap]]
 id = "mod-api-player-heads"
 kind = "unverified"
 paths = ["crates/mod-ui/src/hud_surface/heads.rs", "crates/client-ui/src/ui_runtime/player_roster.rs"]

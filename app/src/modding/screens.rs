@@ -646,6 +646,7 @@ pub(super) fn publish(host: &ModHost, presentation: &mut UiPresentationRuntime) 
         overlay: screens.overlay.as_ref(),
         view: screens.view.as_ref(),
         focus: screens.focus.as_ref(),
+        glass: screens.glass,
         data: &screens.data,
     }))
 }

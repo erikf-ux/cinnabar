@@ -153,6 +153,9 @@ pub struct ContainerScreen {
     pub hide_item_tooltip: Option<bool>,
     /// The last successful paint's item tooltip before suppression.
     pub item_tooltip: ui::mod_hud::ElementState,
+    /// The glass look a mod asks for, and the one the retained paint shows.
+    pub glass: Option<ui::container_glass::ContainerGlass>,
+    painted_glass: Option<ui::container_glass::ContainerGlass>,
     /// What `hide_item_tooltip` was when the retained paint, which may hold bound text, ran.
     painted_hide: Option<bool>,
     /// The last container screen's layout, other than the personal inventory.
@@ -341,6 +344,7 @@ impl ContainerScreen {
             clocks: Some(clocks),
             overlay: &overlay,
             edit,
+            glass: self.glass,
             ..ScreenArt::default()
         };
         let mut item_renderer = ItemRenderer { icons, id_aux };
@@ -376,6 +380,7 @@ impl ContainerScreen {
                 cache.as_mut()?.animate(env, animator, now, Some(clocks))
             };
             let reusable = self.painted_hide == hide
+                && self.painted_glass == self.glass
                 && self
                     .paint
                     .matches(&icons[..base_icons], id_aux, dynamic_renderer);
@@ -395,6 +400,7 @@ impl ContainerScreen {
             let px = frame.metrics.scale.get() * ui::FONT_DESIGN_PIXEL_TEXELS as f32;
             self.item_tooltip = ui::mod_hud::ElementState::from_paint(bounds.get(), px);
             self.painted_hide = hide;
+            self.painted_glass = self.glass;
         }
         if repainted {
             self.paint

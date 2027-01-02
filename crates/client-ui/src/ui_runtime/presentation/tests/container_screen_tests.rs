@@ -15,6 +15,7 @@ mod book_field_tests;
 mod entrance_tests;
 mod furnace_fuel_tests;
 mod furnace_recipe_tests;
+mod glass_tests;
 mod hotbar_open_tests;
 mod inventory_layout_tests;
 mod item_tooltip_tests;

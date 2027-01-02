@@ -93,7 +93,16 @@ impl Canvas<'_> {
         let logical_extent = [extent[0] / self.px, height];
         let viewport = [self.screen[2] / self.px, self.screen[3] / self.px];
         let background = box_rect(anchor, logical_extent, viewport);
-        for quad in nine_slice(background, &meta) {
+        if let Some(glass) = self.art.glass {
+            let dest = self.snapped(&background.into());
+            self.glass_tooltip(glass, dest, f32::from(alpha([255; 4])[3]) / 255.0)?;
+        }
+        let pieces = self
+            .art
+            .glass
+            .is_none()
+            .then(|| nine_slice(background, &meta));
+        for quad in pieces.into_iter().flatten() {
             if let Some(visual) = self.sprite(
                 BACKGROUND_TEXTURE,
                 quad.uv,

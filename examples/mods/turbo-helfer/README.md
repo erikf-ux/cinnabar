@@ -60,6 +60,15 @@ ist sie aus, gelten wieder die eigenen.
 Licht und Blätter umzuschalten baut alle Chunks neu auf und ruckelt dabei kurz. Was man im Menü
 ändert, gilt nach einer knappen halben Sekunde.
 
+## Glas-Design
+
+Inventar, Kisten und andere Container zeichnen sich als abgerundetes Glas: Die Welt dahinter
+scheint unscharf durch, dazu heller Rand, Schatten und runde Slots. Auf der Seite Inventar lassen
+sich Deckkraft, Unschärfe und Rundung einstellen, das Glas dunkel machen oder ganz abschalten.
+Klicks und Slots bleiben, wo sie sind. Symbole, Pfeile und Bilder, die ein Server eigens in seine
+Menüs malt, bleiben unverändert. Die Unschärfe kostet etwas Grafikleistung, aber nur, solange ein
+Inventar offen ist.
+
 Im Menü stehen auch die Helligkeit von Fullbright (0 bis 1500 %), die Zoomstärke, das Tempo beim
 Sortieren (2 bis 39 Klicks je Sekunde oder so schnell es geht) und die Tasten. Das Tempo gilt für
 die Knöpfe, nicht für Mausrad und Wischen. Bei Touch-Steuerung gibt es links die Knöpfe „Menü“ und
@@ -71,8 +80,8 @@ beste Material in den Slot. Fehlt ein Baublock, ein Essen oder ein Bogen ganz, s
 anderer Baublock, anderes Essen oder die Armbrust ein. Verzauberungen kennt die Mod nicht.
 
 Ein zweiter Klick auf einen Knopf bricht laufendes Sortieren ab. Die Mod braucht eine
-Cinnabar-Version mit `performance.set-options`, `inventory.press-slot` und
-`environment.set-gamma`.
+Cinnabar-Version mit `screen.set-glass`, `performance.set-options`,
+`inventory.press-slot` und `environment.set-gamma`.
 
 ## Umsteigen vom Inventar-Helfer
 

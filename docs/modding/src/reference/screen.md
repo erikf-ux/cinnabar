@@ -15,6 +15,8 @@ Imported type `value`: [`value`](server-experience-ui.md#type-value).
 
 Imported type `gui-size`: [`gui-size`](server-experience-ui.md#type-gui-size).
 
+Imported type `rgba`: [`rgba`](render.md#type-rgba).
+
 ## Types
 
 <a id="type-rect"></a>
@@ -109,6 +111,29 @@ flags modifiers {
 | `shift` |  |  |
 | `alt` |  |  |
 
+<a id="type-glass-style"></a>
+
+### `glass-style`
+
+A glass look for container screens: rounded translucent panels over the blurred world,
+with rounded slots, buttons and hover texts to match.
+
+```wit
+record glass-style {
+    blur: f32,
+    tint: rgba,
+    radius: f32,
+}
+```
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `blur` | `f32` | Blur of the world behind the panels in GUI pixels, 0–32. |
+| `tint` | `rgba` | Panel colour; its alpha is how much of the world it covers. Dark grey labels turn<br>light over a dark tint. |
+| `radius` | `f32` | Corner radius of the panels in GUI pixels, 0–16; slots and buttons round less. |
+
+Types: [`rgba`](render.md#type-rgba).
+
 ## Functions
 
 <a id="layout"></a>
@@ -146,6 +171,20 @@ set-overlay: func(template: option<string>) -> result<_, string>;
 
 Draws `template` beside every container screen, laid out over the whole root but drawn
 and hit only outside `gui` and the exclusions; none removes it.
+
+<a id="set-glass"></a>
+
+### `set-glass`
+
+```wit
+set-glass: func(style: option<glass-style>) -> result<_, string>;
+```
+
+Draws the art of container screens as glass while set; none restores their own. Layout,
+presses and art the client does not know as a panel, slot, button or tab stay as they
+are, and a server pack's replacements of those are covered too.
+
+Types: [`glass-style`](screen.md#type-glass-style).
 
 <a id="open-view"></a>
 

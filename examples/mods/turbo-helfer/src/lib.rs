@@ -1,6 +1,6 @@
 //! Turbo-Helfer: leaves out of the picture what costs frames, sorts the inventory and chests,
-//! rebuilds saved layouts with one click, moves items with the wheel and by dragging, zooms and
-//! lights up the dark. A menu switches each of them.
+//! rebuilds saved layouts with one click, moves items with the wheel and by dragging, zooms,
+//! lights up the dark and draws containers as glass. A menu switches each of them.
 //!
 //! Every change to the inventory is a click the game checks like the player's own. What to
 //! click is worked out in [`arrange`] and [`job`]; [`helper`] connects them to the game.
@@ -8,6 +8,7 @@
 pub mod arrange;
 pub mod boost;
 pub mod buttons;
+pub mod glass;
 mod helper;
 pub mod job;
 pub mod menu;

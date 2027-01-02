@@ -518,6 +518,7 @@ impl UiPresentationRuntime {
             id_aux: &id_aux,
         };
         let element = ui::mod_hud::VanillaElement::ItemTooltips;
+        self.screens.containers.glass = self.screens.mod_ui.container_glass();
         // The hover text over a tab or button names no item.
         self.screens.containers.hide_item_tooltip = runtime
             .screen_state()

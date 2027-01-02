@@ -427,6 +427,7 @@ impl Helper {
             .buttons
             .then_some(declared::templates::OVERLAY);
         let _ = screen::set_overlay(overlay);
+        let _ = screen::set_glass(self.settings.glass.style());
         // The wheel must not also change the hotbar slot while zooming.
         let zoom = self.settings.zoom;
         let claim = zoom.then(|| self.settings.key_zoom.clone());

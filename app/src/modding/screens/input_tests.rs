@@ -227,6 +227,7 @@ fn draw_package_view(
         overlay: None,
         view: Some(&view),
         focus: None,
+        glass: None,
         data: &server_experience::screen::Modal::default(),
     }));
     presentation

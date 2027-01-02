@@ -880,6 +880,32 @@ fn the_packed_helper_runs_the_game_at_the_chosen_performance() {
     assert!(again.host.performance().is_none());
 }
 
+/// The glass look reaches the game on the first start, follows its switches and survives a
+/// restart.
+#[test]
+fn the_packed_helper_draws_containers_as_glass() {
+    let Some(mut game) = Game::new() else {
+        return;
+    };
+    let glass = game.host.screens().glass.unwrap();
+    assert!(!glass.is_dark() && glass.radius == 10.0 && glass.blur == 10.0);
+    game.play(&["KeyM"], Vec::new());
+    let mut menu = Menu::new();
+    menu.click(&mut game, "page_3", 0.5);
+    menu.click(&mut game, "glass_dark", 0.5);
+    menu.click(&mut game, "glass_round", 0.5);
+    let chosen = game.host.screens().glass.unwrap();
+    assert!(chosen.is_dark() && chosen.radius == 8.0);
+    game.settle();
+    let mut again = game.restarted();
+    assert_eq!(again.host.screens().glass, Some(chosen));
+    again.play(&["KeyM"], Vec::new());
+    let mut menu = Menu::new();
+    menu.click(&mut again, "page_3", 0.5);
+    menu.click(&mut again, "glass", 0.5);
+    assert!(again.host.screens().glass.is_none());
+}
+
 /// Whatever frame the menu is in, it stays within what a frame allows.
 #[test]
 fn the_packed_helper_keeps_its_menu_cheap() {

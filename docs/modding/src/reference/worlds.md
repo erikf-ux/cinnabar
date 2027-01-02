@@ -135,6 +135,8 @@ Existing player-mod components remain supported and do not claim filter ownershi
 ### Imports
 
 - [cinnabar:server-experience/ui@1.5.0](server-experience-ui.md)
+- [cinnabar:extension/gameplay@0.1.0](gameplay.md)
+- [cinnabar:extension/render@0.1.0](render.md)
 - [cinnabar:extension/screen@0.1.0](screen.md)
 - [cinnabar:session/items@0.1.0](session-items.md)
 - [cinnabar:session/recipes@0.1.0](session-recipes.md)
@@ -151,8 +153,6 @@ Existing player-mod components remain supported and do not claim filter ownershi
 - [cinnabar:extension/hud@0.1.0](hud.md)
 - [cinnabar:extension/clock@0.1.0](clock.md)
 - [cinnabar:extension/facts@0.1.0](facts.md)
-- [cinnabar:extension/gameplay@0.1.0](gameplay.md)
-- [cinnabar:extension/render@0.1.0](render.md)
 - [cinnabar:extension/presentation@0.1.0](presentation.md)
 - [cinnabar:extension/panel@0.1.0](panel.md)
 - [cinnabar:extension/input@0.1.0](input.md)
@@ -343,6 +343,8 @@ UI callbacks. A component needing fewer composes its own world from `player-mod`
 ### Imports
 
 - [cinnabar:server-experience/ui@1.5.0](server-experience-ui.md)
+- [cinnabar:extension/gameplay@0.1.0](gameplay.md)
+- [cinnabar:extension/render@0.1.0](render.md)
 - [cinnabar:extension/screen@0.1.0](screen.md)
 - [cinnabar:session/items@0.1.0](session-items.md)
 - [cinnabar:session/recipes@0.1.0](session-recipes.md)
@@ -359,8 +361,6 @@ UI callbacks. A component needing fewer composes its own world from `player-mod`
 - [cinnabar:extension/hud@0.1.0](hud.md)
 - [cinnabar:extension/clock@0.1.0](clock.md)
 - [cinnabar:extension/facts@0.1.0](facts.md)
-- [cinnabar:extension/gameplay@0.1.0](gameplay.md)
-- [cinnabar:extension/render@0.1.0](render.md)
 - [cinnabar:extension/presentation@0.1.0](presentation.md)
 - [cinnabar:extension/panel@0.1.0](panel.md)
 - [cinnabar:extension/input@0.1.0](input.md)
@@ -747,6 +747,8 @@ a built component keeps working. `init` and `frame` stay required.
 ### Imports
 
 - [cinnabar:server-experience/ui@1.5.0](server-experience-ui.md)
+- [cinnabar:extension/gameplay@0.1.0](gameplay.md)
+- [cinnabar:extension/render@0.1.0](render.md)
 - [cinnabar:extension/screen@0.1.0](screen.md)
 - [cinnabar:session/items@0.1.0](session-items.md)
 - [cinnabar:session/recipes@0.1.0](session-recipes.md)
@@ -763,8 +765,6 @@ a built component keeps working. `init` and `frame` stay required.
 - [cinnabar:extension/hud@0.1.0](hud.md)
 - [cinnabar:extension/clock@0.1.0](clock.md)
 - [cinnabar:extension/facts@0.1.0](facts.md)
-- [cinnabar:extension/gameplay@0.1.0](gameplay.md)
-- [cinnabar:extension/render@0.1.0](render.md)
 - [cinnabar:extension/presentation@0.1.0](presentation.md)
 - [cinnabar:extension/panel@0.1.0](panel.md)
 - [cinnabar:extension/input@0.1.0](input.md)

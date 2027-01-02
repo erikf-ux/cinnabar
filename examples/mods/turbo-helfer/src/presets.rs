@@ -1,6 +1,7 @@
 //! Saved layouts and the settings file they live in.
 
 use crate::boost::Boost;
+use crate::glass::Glass;
 use crate::model::{Key, PLAYER_SLOTS, Slot, View};
 use serde::{Deserialize, Serialize};
 
@@ -98,6 +99,7 @@ pub struct Settings {
     pub key_zoom: String,
     pub key_menu: String,
     pub boost: Boost,
+    pub glass: Glass,
 }
 
 impl Default for Settings {
@@ -117,6 +119,7 @@ impl Default for Settings {
             key_zoom: "KeyC".into(),
             key_menu: "KeyM".into(),
             boost: Boost::default(),
+            glass: Glass::default(),
         }
     }
 }
@@ -130,6 +133,7 @@ impl Settings {
         settings.gamma = settings.gamma.clamp(0.0, MAX_GAMMA);
         settings.zoom_level = settings.zoom_level.clamp(MIN_ZOOM, MAX_ZOOM);
         settings.boost.sanitize();
+        settings.glass.sanitize();
         settings
     }
 

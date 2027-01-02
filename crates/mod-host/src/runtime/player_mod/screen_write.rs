@@ -3,6 +3,7 @@
 use crate::ModScreens;
 use server_experience::screen::{Modal, Row, Value};
 use std::{collections::BTreeMap, io::Write};
+use ui::container_glass::ContainerGlass;
 
 /// One callback's screen copy, published only if at least one write was accepted.
 pub(in crate::runtime) struct ScreenTransaction {
@@ -51,6 +52,7 @@ pub(super) enum ScreenWrite {
     Value(String, Value),
     Text(String, String),
     Focus(String),
+    Glass(Option<ContainerGlass>),
 }
 
 impl ScreenWrite {
@@ -75,6 +77,7 @@ impl ScreenWrite {
                 })?;
             }
             Self::Focus(control) => screens.focus = Some((revision, control)),
+            Self::Glass(glass) => screens.glass = glass,
         }
         screens.data.revision = revision;
         Ok(())

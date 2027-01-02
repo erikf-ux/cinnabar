@@ -222,7 +222,11 @@ impl Canvas<'_> {
     /// tint and optional `border_color` border, then an optional `highlight_color` line along
     /// the inside of its top edge. Backdrop values bound as `#blur`, `#saturation` and
     /// `#brightness` win over authored ones and compose with `world`.
-    fn glass(&mut self, node: &CustomDraw<'_>, world: Backdrop) -> Result<(), PaintError> {
+    pub(super) fn glass(
+        &mut self,
+        node: &CustomDraw<'_>,
+        world: Backdrop,
+    ) -> Result<(), PaintError> {
         let (data, dest) = (node.data, node.dest);
         let size = [dest[2] - dest[0], dest[3] - dest[1]];
         if size[0] <= 0.0 || size[1] <= 0.0 {
@@ -304,7 +308,12 @@ impl Canvas<'_> {
     /// A `width` line in `color` along the inside of `shape`'s top edge that thins to nothing
     /// down each top corner, like a CSS `inset 0 1px 0` highlight. Built as geometry rather
     /// than clipped, so it rotates with its panel.
-    fn highlight(&self, shape: RoundedPaint, color: [u8; 4], width: f32) -> Option<Arc<UiMesh>> {
+    pub(super) fn highlight(
+        &self,
+        shape: RoundedPaint,
+        color: [u8; 4],
+        width: f32,
+    ) -> Option<Arc<UiMesh>> {
         let width = width.min(shape.size[1] * 0.5);
         if shape.radius <= width {
             return self.rounded_shape(RoundedPaint {

@@ -3,6 +3,7 @@
 mod action;
 mod boss_bars;
 mod chat;
+pub mod container_glass;
 mod geometry;
 mod gui_scale;
 mod hud;

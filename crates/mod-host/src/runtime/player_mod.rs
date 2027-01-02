@@ -21,6 +21,10 @@ use server_experience::{
 };
 
 mod screen_write;
+use ::ui::{
+    container_glass::{ContainerGlass, MAX_GLASS_RADIUS},
+    mod_panel::backdrop::MAX_BACKDROP_BLUR,
+};
 pub(super) use screen_write::ScreenTransaction;
 use screen_write::ScreenWrite;
 
@@ -212,6 +216,15 @@ impl screen::Host for State {
         self.stage(0, |state| {
             state.template(template.as_ref())?;
             Ok(ScreenWrite::Overlay(template))
+        })
+    }
+
+    fn set_glass(&mut self, style: Option<screen::GlassStyle>) -> Result<Result<(), String>> {
+        self.stage(0, |_| {
+            style
+                .map(container_glass)
+                .transpose()
+                .map(ScreenWrite::Glass)
         })
     }
 
@@ -484,4 +497,29 @@ fn recipe(recipe: &data::Recipe) -> recipes::Recipe {
             .collect(),
         outputs: recipe.outputs.iter().map(stack).collect(),
     }
+}
+
+/// Checks a glass look against the client's bounds.
+fn container_glass(style: screen::GlassStyle) -> Result<ContainerGlass, String> {
+    let within = |name, value: f32, max: f32| {
+        (0.0..=max)
+            .contains(&value)
+            .then_some(value)
+            .ok_or_else(|| format!("glass {name} must be 0 to {max}"))
+    };
+    let tint = [
+        ("red", style.tint.r),
+        ("green", style.tint.g),
+        ("blue", style.tint.b),
+        ("alpha", style.tint.a),
+    ];
+    let mut channels = [0; 4];
+    for (channel, (name, value)) in channels.iter_mut().zip(tint) {
+        *channel = (within(name, value, 1.0)? * 255.0).round() as u8;
+    }
+    Ok(ContainerGlass {
+        blur: within("blur", style.blur, MAX_BACKDROP_BLUR as f32)?,
+        tint: channels,
+        radius: within("radius", style.radius, MAX_GLASS_RADIUS)?,
+    })
 }

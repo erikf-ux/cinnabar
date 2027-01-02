@@ -377,6 +377,7 @@ fn simultaneous_mod_modal_and_server_pages_all_publish_without_an_artwork_change
         overlay: None,
         view: Some(&template),
         focus: None,
+        glass: None,
         data: &modal,
     }));
     let container = EngineFrame {

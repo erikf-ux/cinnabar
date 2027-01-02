@@ -107,6 +107,8 @@ pub struct ModScreens {
     pub view: Option<String>,
     /// The last `focus-text` request, with the data revision it was made at.
     pub focus: Option<(u64, String)>,
+    /// The look of the container screens themselves.
+    pub glass: Option<ui::container_glass::ContainerGlass>,
     pub data: screen::Modal,
 }
 

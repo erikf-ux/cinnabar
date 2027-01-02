@@ -319,6 +319,7 @@ fn a_mod_view_over_the_inventory_takes_its_input() {
         overlay: None,
         view: Some(&view),
         focus: None,
+        glass: None,
         data: &data,
     }));
     presentation
@@ -400,6 +401,7 @@ fn a_focused_overlay_edit_box_gives_way_to_slot_clicks() {
         let focus = focus.then(|| (1, "focus_test.search".to_owned()));
         presentation.set_mod_screens(Some(ModScreensInput {
             id: "focus_test",
+            glass: None,
             files: &files,
             overlay: Some(&overlay),
             view: None,
