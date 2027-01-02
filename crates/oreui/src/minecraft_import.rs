@@ -4,7 +4,7 @@ use super::{
     Look, OreUiScreen,
     modal::{self, Modal},
     paint::Canvas,
-    theme::{Appearance, TEXT},
+    theme::TEXT,
     widgets::{MenuItem, Variant},
 };
 use launcher::{
@@ -99,7 +99,8 @@ impl OreUiScreen {
             frame.nodes.truncate(rollback.0);
             *frame.next = rollback.1;
             let mut canvas = Canvas::for_frame(self, frame, originals.as_deref());
-            canvas.appearance = Appearance::from_dark(view.settings_options.oreui_dark_mode());
+            canvas.set_dark(view.settings_options.oreui_dark_mode());
+            canvas.lie_over_panes();
             canvas.transitions = Some(&mut self.transitions);
             canvas.offsets = offsets.clone();
             let focused = modal::draw_bounded(

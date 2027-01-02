@@ -41,7 +41,7 @@ pub struct Shown<'a> {
 }
 
 /// Shown in the title, so a player sees which file is running; `mod.toml` has the same.
-const VERSION: &str = "2.2.0";
+const VERSION: &str = "2.3.0";
 
 const WIDTH: f64 = 300.0;
 const ROW: f64 = 16.0;
@@ -278,6 +278,9 @@ const PAGES: [(&str, &[Item]); 6] = [
             Gap,
             Switch("glass", "Glas-Design", |s| &mut s.glass.on),
             Switch("glass_dark", "Dunkles Glas", |s| &mut s.glass.dark),
+            Switch("glass_menus", "Glas in allen Menüs", |s| {
+                &mut s.glass.menus
+            }),
             Slider(
                 "glass_cover",
                 "Glas-Deckkraft",
@@ -392,6 +395,15 @@ fn at(mut value: Value, [x, y]: [f64; 2], size: [f64; 2]) -> Value {
 fn shape(color: [f64; 4], radius: f64) -> Value {
     json!({"type": "custom", "renderer": "cinnabar_rounded_rectangle",
         "size": ["100%", "100%"], "color": color, "radius": radius})
+}
+
+/// The menu's ground while the game's menus are glass.
+fn pane() -> Value {
+    json!({"type": "custom", "renderer": "cinnabar_glass", "size": ["100%", "100%"],
+        "radius": 10.0, "blur": 12.0, "saturation": 1.4,
+        "color": [BACK[0], BACK[1], BACK[2], 0.62],
+        "border_width": 0.75, "border_color": [1.0, 1.0, 1.0, 0.3],
+        "highlight_color": [1.0, 1.0, 1.0, 0.5]})
 }
 
 fn label(text: &str, color: [f64; 3], anchor: &str) -> Value {
@@ -526,7 +538,8 @@ fn page(items: &[Item], index: &mut usize) -> Value {
 fn document() -> String {
     let title = format!("Turbo-Helfer {VERSION}");
     let mut controls = vec![
-        json!({"back": shape(BACK, 8.0)}),
+        json!({"back": bound(shape(BACK, 8.0), "#flat", "#visible")}),
+        json!({"glass": bound(pane(), "#glass", "#visible")}),
         json!({"title": at(label(&title, TEXT, "top_left"), [EDGE, 8.0], [150.0, 10.0])}),
         json!({"fps": at(label("#fps", LIT_TEXT, "top_right"),
             [WIDTH - EDGE - 20.0 - 80.0, 8.0], [80.0, 10.0])}),
@@ -660,7 +673,9 @@ fn amount(value: f32, [min, max, _]: [f32; 3], unit: &str, end: End) -> String {
 /// The texts in the menu's boxes, the open page and the lines around it.
 fn bindings(settings: &mut Settings, shown: Shown) -> Value {
     let fps = shown.fps.map(|fps| format!("{fps} FPS"));
-    let mut bindings = json!({"#note": shown.note, "#fps": fps.unwrap_or_default()});
+    let glass = settings.glass.menus;
+    let mut bindings = json!({"#note": shown.note, "#fps": fps.unwrap_or_default(),
+        "#glass": glass, "#flat": !glass});
     for number in 0..FIRST {
         bindings[format!("#page_{number}")] = (number == shown.page).into();
     }

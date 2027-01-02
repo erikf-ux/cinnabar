@@ -81,6 +81,12 @@ Vor jeder Nachricht steht ihre Uhrzeit. Gleiche Nachrichten werden in einer Zeil
 Leerzeichen zählen dabei nicht, private Nachrichten bleiben immer einzeln. Alles lässt sich auf der
 Seite Chat im Menü einstellen.
 
+## Glas in den Menüs
+
+Startbildschirm, Serverliste, Einstellungen, Pause und die übrigen Menüs des Spiels zeichnen sich
+mit denselben Reglern als Glas über dem unscharfen Hintergrund, immer in Dunkel, weil ihre Texte
+hell sind. Abschalten lässt sich das mit „Glas in allen Menüs“.
+
 Im Menü stehen auch die Helligkeit von Fullbright (0 bis 1500 %), die Zoomstärke, das Tempo beim
 Sortieren (2 bis 39 Klicks je Sekunde oder so schnell es geht) und die Tasten. Das Tempo gilt für
 die Knöpfe, nicht für Mausrad und Wischen. Bei Touch-Steuerung gibt es links die Knöpfe „Menü“ und
@@ -92,7 +98,7 @@ beste Material in den Slot. Fehlt ein Baublock, ein Essen oder ein Bogen ganz, s
 anderer Baublock, anderes Essen oder die Armbrust ein. Verzauberungen kennt die Mod nicht.
 
 Ein zweiter Klick auf einen Knopf bricht laufendes Sortieren ab. Die Mod braucht eine
-Cinnabar-Version mit `screen.set-glass`, `screen.set-chat`, `performance.set-options`,
+Cinnabar-Version mit `screen.set-glass`, `screen.set-chat`, `screen.set-menu-glass`, `performance.set-options`,
 `inventory.press-slot` und `environment.set-gamma`.
 
 ## Umsteigen vom Inventar-Helfer

@@ -30,7 +30,8 @@ impl OreUiScreen {
             .as_deref()
             .filter(|_| self.look == Look::Originals);
         let mut canvas = Canvas::for_frame(self, frame, originals);
-        canvas.appearance = theme::Appearance::from_dark(view.settings_options.oreui_dark_mode());
+        canvas.set_dark(view.settings_options.oreui_dark_mode());
+        canvas.lie_over_panes();
         canvas.capture_focus = true;
         canvas.offsets = scrolls.offsets().clone();
         canvas.transitions = Some(&mut self.transitions);

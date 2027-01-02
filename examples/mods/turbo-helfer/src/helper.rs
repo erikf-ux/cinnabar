@@ -428,6 +428,7 @@ impl Helper {
             .then_some(declared::templates::OVERLAY);
         let _ = screen::set_overlay(overlay);
         let _ = screen::set_glass(self.settings.glass.style());
+        let _ = screen::set_menu_glass(self.settings.glass.menu_style());
         let _ = screen::set_chat(self.settings.chat.style(&self.settings.glass));
         // The wheel must not also change the hotbar slot while zooming.
         let zoom = self.settings.zoom;

@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use ui::{IconRef, LoadingStage, UiNode};
 
-use super::{Look, OreUiScreen, paint::Canvas, progress, theme};
+use super::{Look, OreUiScreen, paint::Canvas, progress};
 use ui_engine::engine::screen::{PaintError, PaintFrame};
 
 /// Shared copy for the client-owned resource-pack transition and its snapshots.
@@ -49,7 +49,7 @@ impl OreUiScreen {
             .as_deref()
             .filter(|_| self.look == Look::Originals);
         let mut canvas = Canvas::for_frame(self, frame, originals);
-        canvas.appearance = theme::Appearance::from_dark(self.dark_mode);
+        canvas.set_dark(self.dark_mode);
         canvas.title_artwork = title_artwork;
         canvas.destination_icon = destination_icon;
         canvas.artwork = Some(artwork);

@@ -255,6 +255,20 @@ are, and a server pack's replacements of those are covered too.
 
 Types: [`glass-style`](screen.md#type-glass-style).
 
+<a id="set-menu-glass"></a>
+
+### `set-menu-glass`
+
+```wit
+set-menu-glass: func(style: option<glass-style>) -> result<_, string>;
+```
+
+Draws the client's own menus as glass while set, such as the home screen, the server
+list, settings and the pause menu; none restores them. Glass menus use light words on
+dark panes whatever the tint, and the saved appearance of the menus stays as it is.
+
+Types: [`glass-style`](screen.md#type-glass-style).
+
 <a id="set-chat"></a>
 
 ### `set-chat`

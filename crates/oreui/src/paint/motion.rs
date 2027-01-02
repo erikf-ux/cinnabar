@@ -27,9 +27,14 @@ impl Canvas<'_> {
         color: super::super::theme::Rgba,
     ) -> Result<(), PaintError> {
         let first = self.nodes.len();
-        self.over_window(size, |canvas, bounds| {
-            canvas.fill(bounds, canvas.appearance.backdrop(color))
-        })?;
+        // Glass needs some of the world left to show.
+        let color = if self.is_glass() {
+            self.cover_panes();
+            [color[0], color[1], color[2], color[3] / 2]
+        } else {
+            self.appearance.backdrop(color)
+        };
+        self.over_window(size, |canvas, bounds| canvas.texels(bounds, color))?;
         if let Some(node) = self.nodes.get(first)
             && let Some(transitions) = self.transitions.as_deref_mut()
         {

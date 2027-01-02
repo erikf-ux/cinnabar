@@ -1208,6 +1208,10 @@ interface screen {
     /// presses and art the client does not know as a panel, slot, button or tab stay as they
     /// are, and a server pack's replacements of those are covered too.
     set-glass: func(style: option<glass-style>) -> result<_, string>;
+    /// Draws the client's own menus as glass while set, such as the home screen, the server
+    /// list, settings and the pause menu; none restores them. Glass menus use light words on
+    /// dark panes whatever the tint, and the saved appearance of the menus stays as it is.
+    set-menu-glass: func(style: option<glass-style>) -> result<_, string>;
     /// How much of a chat row's local time of day shows before it.
     enum chat-clock { off, minutes, seconds }
     /// Which row a chat message with the same words joins, as a count behind it and with the

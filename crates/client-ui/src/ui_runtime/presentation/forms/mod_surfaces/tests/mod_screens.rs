@@ -44,6 +44,7 @@ fn forbidden_overlay_edit_boxes_release_focus_and_reject_focus_requests() {
             presentation.set_mod_screens(Some(ModScreensInput {
                 id: "focus_test",
                 glass: None,
+                menu_glass: None,
                 chat_glass: None,
                 files: &files,
                 overlay: Some(&overlay),
@@ -158,6 +159,7 @@ fn a_shown_mod_view_leaves_no_inventory_cell_pressable() {
         view: Some(&view),
         focus: None,
         glass: None,
+        menu_glass: None,
         chat_glass: None,
         data: &data,
     }));

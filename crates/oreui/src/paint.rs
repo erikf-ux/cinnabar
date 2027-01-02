@@ -8,6 +8,7 @@ use std::sync::Arc;
 mod cache_tests;
 mod clip;
 mod editable;
+mod glass;
 mod motion;
 mod reveal;
 #[cfg(test)]
@@ -94,6 +95,7 @@ pub(super) struct Canvas<'a> {
     pub(super) settings_scrollbars: bool,
     pub(super) capture_focus: bool,
     area: clip::DrawArea,
+    glass: glass::Glass,
 }
 
 /// A scroll view being drawn: restore `outer` when it ends.
@@ -114,7 +116,13 @@ impl<'a> Canvas<'a> {
         originals: Option<&'a Originals>,
     ) -> Self {
         let metrics = screen.accessibility_metrics(frame.metrics);
-        Self::with_metrics(frame, metrics, originals)
+        let window = frame.content;
+        let mut canvas = Self::with_metrics(frame, metrics, originals);
+        canvas.set_glass(screen.glass, window);
+        if screen.glass.is_some() {
+            canvas.appearance = Appearance::Dark;
+        }
+        canvas
     }
 
     /// As [`Self::for_frame`], at `metrics` the caller has already scaled.
@@ -177,6 +185,7 @@ impl<'a> Canvas<'a> {
             settings_scrollbars: false,
             capture_focus: false,
             area: clip::DrawArea::default(),
+            glass: glass::Glass::default(),
         }
     }
 
@@ -258,6 +267,8 @@ impl<'a> Canvas<'a> {
     fn push(&mut self, bounds: Bounds, mut visual: UiVisual) -> Result<UiRect, PaintError> {
         let area = self.local(bounds)?;
         match &mut visual {
+            // The glass look maps its surfaces itself; what is left are texels of icons.
+            UiVisual::Solid { .. } if self.is_glass() => {}
             UiVisual::Solid { color, .. } => *color = self.appearance.surface(*color),
             UiVisual::Gradient { colors, .. } => {
                 colors
@@ -312,6 +323,14 @@ impl<'a> Canvas<'a> {
         if bounds[2] <= bounds[0] || bounds[3] <= bounds[1] || color[3] == 0 {
             return Ok(());
         }
+        if self.glass_fill(bounds, color)? {
+            return Ok(());
+        }
+        self.texels(bounds, color)
+    }
+
+    /// Fills `bounds` exactly, in every look: the texels of icons.
+    pub(super) fn texels(&mut self, bounds: Bounds, color: Rgba) -> Result<(), PaintError> {
         let texture_page = self.solid_page;
         self.push(
             bounds,
@@ -357,6 +376,9 @@ impl<'a> Canvas<'a> {
 
     /// Finishes a solid's extent after measuring its children, retaining its paint order.
     pub(super) fn resize_fill(&mut self, index: usize, bounds: Bounds) -> Result<(), PaintError> {
+        if self.glass_resize(index, bounds)? {
+            return Ok(());
+        }
         let area = self.local(bounds)?;
         let node = &mut self.nodes[index];
         debug_assert!(matches!(node.visual(), UiVisual::Solid { .. }));
@@ -387,6 +409,9 @@ impl<'a> Canvas<'a> {
 
     /// A `width`-rem border drawn inside `bounds`.
     pub(super) fn frame(&mut self, b: Bounds, width: f32, color: Rgba) -> Result<(), PaintError> {
+        if self.glass_frame(b, width, color)? {
+            return Ok(());
+        }
         let w = self.r(width);
         self.fill([b[0], b[1], b[2], b[1] + w], color)?;
         self.fill([b[0], b[3] - w, b[2], b[3]], color)?;
@@ -402,6 +427,9 @@ impl<'a> Canvas<'a> {
         top: Rgba,
         bottom: Rgba,
     ) -> Result<(), PaintError> {
+        if self.is_glass() {
+            return Ok(());
+        }
         let w = self.r(EDGE);
         self.fill([b[0], b[3] - w, b[2], b[3]], bottom)?;
         self.fill([b[2] - w, b[1], b[2], b[3] - w], bottom)?;
@@ -411,6 +439,9 @@ impl<'a> Canvas<'a> {
 
     /// One-texel top and bottom edges only.
     pub(super) fn bevel(&mut self, b: Bounds, top: Rgba, bottom: Rgba) -> Result<(), PaintError> {
+        if self.is_glass() {
+            return Ok(());
+        }
         let w = self.r(EDGE);
         self.fill([b[0], b[1], b[2], b[1] + w], top)?;
         self.fill([b[0], b[3] - w, b[2], b[3]], bottom)

@@ -230,6 +230,15 @@ impl screen::Host for State {
         })
     }
 
+    fn set_menu_glass(&mut self, style: Option<screen::GlassStyle>) -> Result<Result<(), String>> {
+        self.stage(0, |_| {
+            style
+                .map(container_glass)
+                .transpose()
+                .map(ScreenWrite::MenuGlass)
+        })
+    }
+
     fn set_chat(&mut self, style: Option<screen::ChatStyle>) -> Result<Result<(), String>> {
         self.stage(0, |_| style.map(chat).transpose().map(ScreenWrite::Chat))
     }

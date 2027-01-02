@@ -647,6 +647,7 @@ pub(super) fn publish(host: &ModHost, presentation: &mut UiPresentationRuntime) 
         view: screens.view.as_ref(),
         focus: screens.focus.as_ref(),
         glass: screens.glass,
+        menu_glass: screens.menu_glass,
         chat_glass: screens.chat.and_then(|chat| chat.glass),
         data: &screens.data,
     }))

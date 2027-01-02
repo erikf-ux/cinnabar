@@ -349,7 +349,7 @@ pub(super) fn draw(
                 column += 1;
             }
             let top = at[1] + row as f32 * texel;
-            canvas.fill(
+            canvas.texels(
                 [
                     at[0] + start as f32 * texel,
                     top,

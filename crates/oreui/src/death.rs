@@ -79,7 +79,7 @@ fn draw_fitted(
     let pending_age = state.respawn_seconds.or(view.death_loading.then_some(1.0));
     background(canvas, state, size)?;
     canvas.bundle = theme::Bundle::Gameplay;
-    canvas.appearance = theme::Appearance::Default;
+    canvas.set_dark(false);
     let content_age = pending_age.map_or(state.elapsed_seconds, |age| state.elapsed_seconds - age);
     let prompt_at = if state.animations { STAGE_SECONDS } else { 0.0 };
     let exit = pending_age.map_or(1.0, |age| 1.0 - fade(age, 0.0, state.animations));

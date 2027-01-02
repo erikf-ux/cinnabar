@@ -83,7 +83,12 @@ impl UiPresentationRuntime {
     /// they changed.
     pub fn set_mod_screens(&mut self, input: Option<ModScreensInput<'_>>) -> bool {
         let page = (self.images.textures.dynamic_start() + pages::MOD_UI_PAGE) as u16;
-        self.screens.mod_ui.set_mod_screens(input, page)
+        let changed = self.screens.mod_ui.set_mod_screens(input, page);
+        let glass = self.screens.mod_ui.menu_glass();
+        if std::mem::replace(&mut self.screens.oreui.glass, glass) != glass {
+            self.menu.retained_menu = None;
+        }
+        changed
     }
 
     /// All personal HUD content follows gameplay focus and the player's HUD preference, and

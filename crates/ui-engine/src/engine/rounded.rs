@@ -155,25 +155,30 @@ impl Canvas<'_> {
 
     /// The cached antialiased geometry for `paint`, with radius and border clamped to its size.
     pub(super) fn rounded_shape(&self, paint: RoundedPaint) -> Option<Arc<UiMesh>> {
-        let [width, height] = paint.size;
-        if width <= 0.0 || height <= 0.0 {
-            return None;
-        }
-        let half = width.min(height) * 0.5;
-        let key = Key {
-            width: width.to_bits(),
-            height: height.to_bits(),
-            radius: paint.radius.clamp(0.0, half).to_bits(),
-            fringe: geometry::coverage_width(self.metrics.dpi_scale.get()).to_bits(),
-            page: self.solid_page,
-            color: paint.fill,
-            end_color: paint.fill,
-            horizontal: false,
-            border: paint.border.clamp(0.0, half).to_bits(),
-            border_color: paint.border_color,
-        };
-        SHAPES.with(|shapes| shapes.borrow_mut().get_or_create(key))
+        shape(paint, self.metrics.dpi_scale.get(), self.solid_page)
     }
+}
+
+/// [`Canvas::rounded_shape`] for a display density and a page with a white texel.
+pub(super) fn shape(paint: RoundedPaint, dpi: f32, page: u16) -> Option<Arc<UiMesh>> {
+    let [width, height] = paint.size;
+    if width <= 0.0 || height <= 0.0 {
+        return None;
+    }
+    let half = width.min(height) * 0.5;
+    let key = Key {
+        width: width.to_bits(),
+        height: height.to_bits(),
+        radius: paint.radius.clamp(0.0, half).to_bits(),
+        fringe: geometry::coverage_width(dpi).to_bits(),
+        page,
+        color: paint.fill,
+        end_color: paint.fill,
+        horizontal: false,
+        border: paint.border.clamp(0.0, half).to_bits(),
+        border_color: paint.border_color,
+    };
+    SHAPES.with(|shapes| shapes.borrow_mut().get_or_create(key))
 }
 
 #[cfg(test)]

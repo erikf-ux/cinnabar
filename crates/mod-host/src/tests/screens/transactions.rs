@@ -42,6 +42,7 @@ fn same_screens(actual: &ModScreens, expected: &ModScreens) {
         view,
         focus,
         glass,
+        menu_glass,
         chat,
         data,
     } = actual;
@@ -56,6 +57,7 @@ fn same_screens(actual: &ModScreens, expected: &ModScreens) {
     assert_eq!(view, &expected.view);
     assert_eq!(focus, &expected.focus);
     assert_eq!(glass, &expected.glass);
+    assert_eq!(menu_glass, &expected.menu_glass);
     assert_eq!(chat, &expected.chat);
     assert_eq!(template, &expected.data.template);
     assert_eq!(collections, &expected.data.collections);
@@ -751,6 +753,11 @@ fn a_glass_look_stays_within_its_bounds() {
     let glass = staged(&state).glass.unwrap();
     assert_eq!((glass.blur, glass.radius), (12.0, 10.0));
     assert_eq!(glass.tint, [0, 128, 255, 102]);
+    state
+        .set_menu_glass(Some(style(12.0, 0.4, 10.0)))
+        .unwrap()
+        .unwrap();
+    assert_eq!(staged(&state).menu_glass, Some(glass));
     for wrong in [
         style(33.0, 0.4, 10.0),
         style(f32::NAN, 0.4, 10.0),

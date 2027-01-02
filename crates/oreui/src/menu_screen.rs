@@ -10,7 +10,7 @@ use super::{
     CharacterPreview, Look, OreUiScreen, add_server, death, dressing_room, friends, home, inbox,
     modal, motion, paint,
     paint::{Canvas, EntranceScope},
-    pause, play, profile, progress, scroll_focus, settings, theme, world_settings,
+    pause, play, profile, progress, scroll_focus, settings, world_settings,
 };
 use launcher::menu::{
     MenuAction, MenuScreen, MenuView,
@@ -173,7 +173,8 @@ impl OreUiScreen {
             .clone()
             .filter(|_| self.look == Look::Originals);
         let mut editor = Canvas::for_frame(self, frame, originals.as_deref());
-        editor.appearance = theme::Appearance::from_dark(self.dark_mode);
+        editor.set_dark(self.dark_mode);
+        editor.lie_over_panes();
         editor.artwork = Some(artwork);
         editor.capture_focus = true;
         editor.surface = paint.surface;
@@ -222,9 +223,9 @@ impl Screen for OreUiScreen {
             .filter(|_| self.look == Look::Originals);
         let offsets = scrolls.offsets().clone();
         let seconds = frame.now;
-        let mut canvas = Canvas::for_frame(self, frame, originals.as_deref());
         self.dark_mode = view.settings_options.oreui_dark_mode();
-        canvas.appearance = theme::Appearance::from_dark(self.dark_mode);
+        let mut canvas = Canvas::for_frame(self, frame, originals.as_deref());
+        canvas.set_dark(self.dark_mode);
         canvas.offsets = offsets;
         canvas.artwork = Some(artwork);
         canvas.title_artwork = title_artwork;

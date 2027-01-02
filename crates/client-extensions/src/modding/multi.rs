@@ -453,6 +453,7 @@ impl ModHosts {
                 screens.overlay.is_some()
                     || screens.view.is_some()
                     || screens.glass.is_some()
+                    || screens.menu_glass.is_some()
                     || screens.chat.is_some(),
             )
         }))

@@ -2,7 +2,7 @@
 
 use super::modal::{self, Modal};
 use super::paint::Canvas;
-use super::theme::{Appearance, TEXT};
+use super::theme::TEXT;
 use super::widgets::Variant;
 use super::{Look, OreUiScreen};
 use launcher::menu::{MenuAction, MenuView};
@@ -50,7 +50,8 @@ impl OreUiScreen {
             close: Some(MenuAction::CloseExitDialog),
         };
         let mut canvas = Canvas::for_frame(self, frame, originals);
-        canvas.appearance = Appearance::from_dark(view.settings_options.oreui_dark_mode());
+        canvas.set_dark(view.settings_options.oreui_dark_mode());
+        canvas.lie_over_panes();
         canvas.transitions = Some(&mut self.transitions);
         modal::draw(&mut canvas, view, size, &dialog)?;
         Ok((canvas.hits, canvas.scrolls))

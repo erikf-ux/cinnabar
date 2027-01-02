@@ -109,6 +109,8 @@ pub struct ModScreens {
     pub focus: Option<(u64, String)>,
     /// The look of the container screens themselves.
     pub glass: Option<ui::container_glass::ContainerGlass>,
+    /// The look of the client's own menus.
+    pub menu_glass: Option<ui::container_glass::ContainerGlass>,
     pub chat: Option<ModChat>,
     pub data: screen::Modal,
 }

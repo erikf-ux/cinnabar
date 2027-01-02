@@ -108,6 +108,8 @@ pub struct OreUiScreen {
     pub originals: Option<Arc<Originals>>,
     pub look: Look,
     pub dark_mode: bool,
+    /// The glass look a mod asks the menus for. It brings its own dark appearance.
+    pub glass: Option<ui::container_glass::ContainerGlass>,
     extra_large_ui: bool,
     pub transitions: Transitions,
     /// Search scrolling and shader-option help retained between settings frames.

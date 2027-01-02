@@ -16,9 +16,12 @@ use ui::{
 
 use super::{
     Canvas, rect,
-    rounded::{MeshCache, RoundedPaint},
+    rounded::{self, MeshCache, RoundedPaint},
     screen::{CustomDraw, CustomRenderer, PaintError, PaintFrame},
 };
+
+mod surface;
+pub use surface::{GlassSurface, RoundedBox};
 
 /// Default glass corner radius in GUI pixels, matching `cinnabar_rounded_rectangle`.
 const DEFAULT_RADIUS: f64 = json_ui::rounded::DEFAULT_RADIUS as f64;
@@ -266,20 +269,15 @@ impl Canvas<'_> {
             border: 0.0,
             border_color: [0; 4],
         };
-        if opacity > 0
-            && let Some(base) = self.rounded_shape(shape)
-        {
-            let outline =
-                [size[0], size[1], radius, self.metrics.dpi_scale.get()].map(f32::to_bits);
-            let key = (outline, opacity, paint_bits(paint));
-            let mesh = GLASS.with(|cache| {
-                cache
-                    .borrow_mut()
-                    .get_or_build(key, |_| backdrop_of(&base, opacity, paint))
-            });
-            if let Some(mesh) = mesh {
-                self.push(UiVisual::Mesh(mesh), dest)?;
-            }
+        if let Some(mesh) = glass_mesh(
+            size,
+            radius,
+            opacity,
+            paint,
+            self.metrics.dpi_scale.get(),
+            self.solid_page,
+        ) {
+            self.push(UiVisual::Mesh(mesh), dest)?;
         }
         let tint = node.alpha(color("color").unwrap_or([0; 4]));
         let border_color = color("border_color").map(|color| node.alpha(color));
@@ -314,37 +312,89 @@ impl Canvas<'_> {
         color: [u8; 4],
         width: f32,
     ) -> Option<Arc<UiMesh>> {
-        let width = width.min(shape.size[1] * 0.5);
-        let key = (
-            [shape.size[0], shape.size[1], shape.radius, width].map(f32::to_bits),
-            color,
-            self.metrics.dpi_scale.get().to_bits(),
-        );
-        if shape.radius <= width {
-            let line = self.rounded_shape(RoundedPaint {
+        let dpi = self.metrics.dpi_scale.get();
+        highlight_mesh(shape, color, width, dpi, self.solid_page)
+    }
+}
+
+/// The processed scene inside a rounded outline; none where nothing would show.
+fn glass_mesh(
+    size: [f32; 2],
+    radius: f32,
+    opacity: u8,
+    paint: UiBackdropPaint,
+    dpi: f32,
+    page: u16,
+) -> Option<Arc<UiMesh>> {
+    if opacity == 0 {
+        return None;
+    }
+    let base = rounded::shape(
+        RoundedPaint {
+            size,
+            radius,
+            fill: [255; 4],
+            border: 0.0,
+            border_color: [0; 4],
+        },
+        dpi,
+        page,
+    )?;
+    let outline = [size[0], size[1], radius, dpi].map(f32::to_bits);
+    let key = (outline, opacity, paint_bits(paint));
+    GLASS.with(|cache| {
+        cache
+            .borrow_mut()
+            .get_or_build(key, |_| backdrop_of(&base, opacity, paint))
+    })
+}
+
+/// [`Canvas::highlight`] for a display density and a page with a white texel.
+fn highlight_mesh(
+    shape: RoundedPaint,
+    color: [u8; 4],
+    width: f32,
+    dpi: f32,
+    page: u16,
+) -> Option<Arc<UiMesh>> {
+    let width = width.min(shape.size[1] * 0.5);
+    let key = (
+        [shape.size[0], shape.size[1], shape.radius, width].map(f32::to_bits),
+        color,
+        dpi.to_bits(),
+    );
+    if shape.radius <= width {
+        let line = rounded::shape(
+            RoundedPaint {
                 size: [shape.size[0], width],
                 radius: 0.0,
                 fill: color,
                 ..shape
-            })?;
-            return HIGHLIGHTS.with(|cache| {
-                cache
-                    .borrow_mut()
-                    .get_or_build(key, |_| top_line(&line, width / shape.size[1]))
-            });
-        }
-        let border = self.rounded_shape(RoundedPaint {
+            },
+            dpi,
+            page,
+        )?;
+        return HIGHLIGHTS.with(|cache| {
+            cache
+                .borrow_mut()
+                .get_or_build(key, |_| top_line(&line, width / shape.size[1]))
+        });
+    }
+    let border = rounded::shape(
+        RoundedPaint {
             fill: [0; 4],
             border: width,
             border_color: color,
             ..shape
-        })?;
-        HIGHLIGHTS.with(|cache| {
-            cache.borrow_mut().get_or_build(key, |_| {
-                top_band(&border, shape.size[1], shape.radius, width)
-            })
+        },
+        dpi,
+        page,
+    )?;
+    HIGHLIGHTS.with(|cache| {
+        cache.borrow_mut().get_or_build(key, |_| {
+            top_band(&border, shape.size[1], shape.radius, width)
         })
-    }
+    })
 }
 
 /// `line`, normalised to its own height, as the top `share` of a taller shape.

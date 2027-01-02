@@ -228,6 +228,7 @@ fn draw_package_view(
         view: Some(&view),
         focus: None,
         glass: None,
+        menu_glass: None,
         chat_glass: None,
         data: &server_experience::screen::Modal::default(),
     }));

@@ -384,6 +384,13 @@ summary = "The lasting chat history, its glass panes, times and counts are check
 closes_when = "A live session with vanilla art shows them across a transfer, a disconnect and a dimension change, with links, mentions and a server pack's own message rows working."
 
 [[gap]]
+id = "mod-api-menu-glass"
+kind = "unverified"
+paths = ["crates/oreui/src/paint/glass.rs"]
+summary = "Glass menus are checked with synthetic artwork on the home, server, settings, pause and death screens only."
+closes_when = "Live captures of every menu route with installed artwork show readable labels, visible focus and dialogs that hide what lies under them."
+
+[[gap]]
 id = "mod-api-player-heads"
 kind = "unverified"
 paths = ["crates/mod-ui/src/hud_surface/heads.rs", "crates/client-ui/src/ui_runtime/player_roster.rs"]

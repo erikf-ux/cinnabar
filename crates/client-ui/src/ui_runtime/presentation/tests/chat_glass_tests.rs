@@ -97,6 +97,7 @@ fn the_glass_chat_keeps_its_history_times_and_counts() {
             view: None,
             focus: None,
             glass: None,
+            menu_glass: None,
             chat_glass: glass,
             data: &data,
         }));

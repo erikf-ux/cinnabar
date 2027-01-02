@@ -320,6 +320,7 @@ fn a_mod_view_over_the_inventory_takes_its_input() {
         view: Some(&view),
         focus: None,
         glass: None,
+        menu_glass: None,
         chat_glass: None,
         data: &data,
     }));

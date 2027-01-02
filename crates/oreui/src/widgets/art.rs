@@ -29,6 +29,9 @@ pub(super) fn elevated_motion(
     enabled: bool,
     motion: Feedback,
 ) -> Result<bool, PaintError> {
+    if canvas.is_glass() {
+        return Ok(false);
+    }
     if canvas.appearance == super::super::theme::Appearance::Dark
         && (!enabled || matches!(variant, Variant::Secondary | Variant::Neutral))
     {
@@ -95,6 +98,9 @@ pub(super) fn elevated(
     state: Interaction,
     enabled: bool,
 ) -> Result<bool, PaintError> {
+    if canvas.is_glass() {
+        return Ok(false);
+    }
     if canvas.appearance == super::super::theme::Appearance::Dark
         && (!enabled || matches!(variant, Variant::Secondary | Variant::Neutral))
     {

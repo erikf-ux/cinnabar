@@ -889,6 +889,7 @@ fn the_packed_helper_draws_containers_as_glass() {
     };
     let glass = game.host.screens().glass.unwrap();
     assert!(!glass.is_dark() && glass.radius == 10.0 && glass.blur == 10.0);
+    assert_eq!(game.host.screens().menu_glass, Some(glass));
     game.play(&["KeyM"], Vec::new());
     let mut menu = Menu::new();
     menu.click(&mut game, "page_3", 0.5);
@@ -904,6 +905,9 @@ fn the_packed_helper_draws_containers_as_glass() {
     menu.click(&mut again, "page_3", 0.5);
     menu.click(&mut again, "glass", 0.5);
     assert!(again.host.screens().glass.is_none());
+    assert_eq!(again.host.screens().menu_glass, Some(chosen));
+    menu.click(&mut again, "glass_menus", 0.5);
+    assert!(again.host.screens().menu_glass.is_none());
 }
 
 /// The chat's history and look reach the client, follow the menu and survive a restart.

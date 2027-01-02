@@ -699,6 +699,7 @@ fn png_fixture(
                             editor: &editor,
                             messages: &messages,
                             first_message_id: 1,
+                            log: None,
                             suggestions: &suggestions,
                             usage: None,
                             selected_suggestion: Some(0),

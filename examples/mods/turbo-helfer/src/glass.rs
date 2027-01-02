@@ -13,6 +13,8 @@ pub const MAX_COVER: f32 = 85.0;
 pub struct Glass {
     pub on: bool,
     pub dark: bool,
+    /// Draws the game's menus as glass too.
+    pub menus: bool,
     /// How much of the world the panes cover, in percent.
     pub cover: f32,
     pub blur: f32,
@@ -24,6 +26,7 @@ impl Default for Glass {
         Self {
             on: true,
             dark: false,
+            menus: true,
             cover: 30.0,
             blur: 10.0,
             round: 10.0,
@@ -59,6 +62,17 @@ impl Glass {
     }
 }
 
+impl Glass {
+    /// The same for the game's own menus, whether or not the inventory is glass.
+    pub fn menu_style(&self) -> Option<GlassStyle> {
+        Self {
+            on: self.menus,
+            ..*self
+        }
+        .style()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -75,6 +89,6 @@ mod tests {
         );
         assert!(style.tint.b < 0.5);
         glass.on = false;
-        assert!(glass.style().is_none());
+        assert!(glass.style().is_none() && glass.menu_style().is_some());
     }
 }

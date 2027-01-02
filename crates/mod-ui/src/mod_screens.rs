@@ -35,6 +35,8 @@ pub struct ModScreensInput<'a> {
     pub focus: Option<&'a (u64, String)>,
     /// The look of the container screens themselves.
     pub glass: Option<ui::container_glass::ContainerGlass>,
+    /// The look of the client's own menus.
+    pub menu_glass: Option<ui::container_glass::ContainerGlass>,
     /// The look of the open chat.
     pub chat_glass: Option<ui::container_glass::ContainerGlass>,
     pub data: &'a screen::Modal,
@@ -47,6 +49,7 @@ pub(super) struct ModScreens {
     /// The revision of the last focus request applied.
     focus_applied: u64,
     glass: Option<ui::container_glass::ContainerGlass>,
+    menu_glass: Option<ui::container_glass::ContainerGlass>,
     chat_glass: Option<ui::container_glass::ContainerGlass>,
     /// Selection edits waiting for the mod adapter after vanilla input routing.
     pending_edits: ModalEdits,
@@ -65,6 +68,7 @@ impl ModScreens {
             view: TemplateScreen::default(),
             focus_applied: 0,
             glass: None,
+            menu_glass: None,
             chat_glass: None,
             pending_edits: ModalEdits::default(),
             icon_keys: BTreeSet::new(),
@@ -149,6 +153,8 @@ impl ModUi {
         }
         changed |= screens.glass != input.glass;
         screens.glass = input.glass;
+        changed |= screens.menu_glass != input.menu_glass;
+        screens.menu_glass = input.menu_glass;
         changed |= screens.chat_glass != input.chat_glass;
         screens.chat_glass = input.chat_glass;
         screens.icon_keys = icon_keys(input.data);
@@ -167,6 +173,11 @@ impl ModUi {
     /// The glass look the mod asks container screens to draw in.
     pub fn container_glass(&self) -> Option<ui::container_glass::ContainerGlass> {
         self.mod_screens.as_ref()?.glass
+    }
+
+    /// The glass look the mod asks the client's menus to draw in.
+    pub fn menu_glass(&self) -> Option<ui::container_glass::ContainerGlass> {
+        self.mod_screens.as_ref()?.menu_glass
     }
 
     /// The glass look the mod asks the open chat to draw in.

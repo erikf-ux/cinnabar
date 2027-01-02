@@ -33,6 +33,7 @@ mod hud_server_pack_tests;
 mod inventory_count_tests;
 mod item_name_tests;
 mod loading_screen_tests;
+mod menu_glass_tests;
 mod mod_gui_scale_tests;
 mod paper_doll_tests;
 mod publication_split_tests;
