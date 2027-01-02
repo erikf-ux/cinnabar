@@ -122,3 +122,16 @@ fn highlight_keeps_the_top_edge_and_fades_out_down_each_corner() {
             .all(|vertex| (0.0..=0.5).contains(&vertex.model_light))
     );
 }
+
+#[test]
+fn the_highlight_of_a_square_shape_stays_at_its_top() {
+    let border = shape();
+    let line = top_line(&border, 0.05).unwrap();
+    let lowest = line
+        .vertices()
+        .iter()
+        .map(|vertex| vertex.position[1])
+        .fold(0.0, f32::max);
+    assert_eq!(lowest, 0.05);
+    assert_eq!(line.indices(), border.indices());
+}

@@ -40,7 +40,7 @@ pub struct Shown<'a> {
 }
 
 /// Shown in the title, so a player sees which file is running; `mod.toml` has the same.
-const VERSION: &str = "2.1.0";
+const VERSION: &str = "2.1.1";
 
 const WIDTH: f64 = 300.0;
 const ROW: f64 = 16.0;

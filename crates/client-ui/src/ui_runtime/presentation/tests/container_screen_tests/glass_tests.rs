@@ -180,3 +180,69 @@ fn a_glass_inventory_keeps_every_slot_where_it_was() {
     let (_, _, again) = frame(&runtime, None, "glass-off-again");
     assert!(again == plain, "switching it off restores the screen");
 }
+
+/// Every rounding and display scale the look allows keeps its light inside the panel and its
+/// colour visible: nothing brightens the world around it, and dark glass stays dark.
+#[test]
+fn glass_keeps_its_shape_and_colour_at_every_rounding() {
+    let mut player = player_state::PlayerState::new(1);
+    let mut runtime = session(&mut player);
+    runtime.toggle_inventory(&mut player, None);
+    runtime.set_server_ui(Some(std::sync::Arc::new(pack())));
+    let files = std::sync::Arc::new(server_experience::screen::Files::default());
+    let data = server_experience::screen::Modal::default();
+    for (tint, dark) in [([18, 22, 32, 77], true), ([235, 242, 255, 77], false)] {
+        for (radius, dpi) in (0..=32)
+            .map(|half| half as f32 * 0.5)
+            .flat_map(|radius| [1.0, 1.25, 2.0].map(|dpi| (radius, dpi)))
+        {
+            let mut presentation = crate::test_support::undrawn_container();
+            let mut image = None;
+            for _ in 0..2 {
+                presentation.set_mod_screens(Some(ModScreensInput {
+                    id: "glass",
+                    files: &files,
+                    overlay: None,
+                    view: None,
+                    focus: None,
+                    glass: Some(ContainerGlass {
+                        blur: 10.0,
+                        tint,
+                        radius,
+                    }),
+                    data: &data,
+                }));
+                image = Some(
+                    presentation
+                        .build(
+                            &player,
+                            &runtime,
+                            0,
+                            [1280, 800],
+                            DpiScale::new(dpi).unwrap(),
+                        )
+                        .unwrap(),
+                );
+            }
+            let picture = crate::test_support::rasterize(&image.unwrap());
+            let case = format!("radius {radius}, scale {dpi}, dark {dark}");
+            let scene = picture.get_pixel(0, 0).0;
+            // Light drawn anywhere stretches this box; the shadow only darkens.
+            let mut lit = [u32::MAX, u32::MAX, 0, 0];
+            for (x, y, pixel) in picture.enumerate_pixels() {
+                if (0..3).any(|channel| pixel.0[channel] > scene[channel] + 2) {
+                    lit = [lit[0].min(x), lit[1].min(y), lit[2].max(x), lit[3].max(y)];
+                }
+            }
+            let [width, height] = [lit[2] - lit[0] + 1, lit[3] - lit[1] + 1];
+            let margin = picture
+                .get_pixel(lit[0] + width * 3 / 176, picture.height() * 2 / 3)
+                .0;
+            assert!(
+                width.abs_diff(528) <= 2 && height.abs_diff(498) <= 2,
+                "{case}: light covers {width}x{height}"
+            );
+            assert_eq!(margin[0] < scene[0], dark, "{case}: {margin:?}");
+        }
+    }
+}

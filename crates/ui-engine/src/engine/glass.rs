@@ -307,7 +307,7 @@ impl Canvas<'_> {
 
     /// A `width` line in `color` along the inside of `shape`'s top edge that thins to nothing
     /// down each top corner, like a CSS `inset 0 1px 0` highlight. Built as geometry rather
-    /// than clipped, so it rotates with its panel.
+    /// than clipped, so it rotates with its panel. The mesh is normalised to all of `shape`.
     pub(super) fn highlight(
         &self,
         shape: RoundedPaint,
@@ -315,12 +315,22 @@ impl Canvas<'_> {
         width: f32,
     ) -> Option<Arc<UiMesh>> {
         let width = width.min(shape.size[1] * 0.5);
+        let key = (
+            [shape.size[0], shape.size[1], shape.radius, width].map(f32::to_bits),
+            color,
+            self.metrics.dpi_scale.get().to_bits(),
+        );
         if shape.radius <= width {
-            return self.rounded_shape(RoundedPaint {
+            let line = self.rounded_shape(RoundedPaint {
                 size: [shape.size[0], width],
                 radius: 0.0,
                 fill: color,
                 ..shape
+            })?;
+            return HIGHLIGHTS.with(|cache| {
+                cache
+                    .borrow_mut()
+                    .get_or_build(key, |_| top_line(&line, width / shape.size[1]))
             });
         }
         let border = self.rounded_shape(RoundedPaint {
@@ -329,11 +339,6 @@ impl Canvas<'_> {
             border_color: color,
             ..shape
         })?;
-        let key = (
-            [shape.size[0], shape.size[1], shape.radius, width].map(f32::to_bits),
-            color,
-            self.metrics.dpi_scale.get().to_bits(),
-        );
         HIGHLIGHTS.with(|cache| {
             cache.borrow_mut().get_or_build(key, |_| {
                 top_band(&border, shape.size[1], shape.radius, width)
@@ -342,25 +347,33 @@ impl Canvas<'_> {
     }
 }
 
+/// `line`, normalised to its own height, as the top `share` of a taller shape.
+fn top_line(line: &UiMesh, share: f32) -> Option<UiMesh> {
+    placed(line, |vertex| UiMeshVertex {
+        position: [vertex.position[0], vertex.position[1] * share],
+        ..*vertex
+    })
+}
+
 /// `border` with its coverage kept across the top edge and faded to zero where each top
 /// corner meets its side, `radius` below the top.
 fn top_band(border: &UiMesh, height: f32, radius: f32, width: f32) -> Option<UiMesh> {
-    let vertices: Vec<_> = border
-        .vertices()
-        .iter()
-        .map(|vertex| {
-            let y = vertex.position[1] * height;
-            let fade = ((radius - y) / (radius - width)).clamp(0.0, 1.0);
-            UiMeshVertex {
-                model_light: vertex.model_light * fade,
-                ..*vertex
-            }
-        })
-        .collect();
+    placed(border, |vertex| {
+        let y = vertex.position[1] * height;
+        let fade = ((radius - y) / (radius - width)).clamp(0.0, 1.0);
+        UiMeshVertex {
+            model_light: vertex.model_light * fade,
+            ..*vertex
+        }
+    })
+}
+
+/// `mesh` with every vertex mapped.
+fn placed(mesh: &UiMesh, map: impl Fn(&UiMeshVertex) -> UiMeshVertex) -> Option<UiMesh> {
     UiMesh::new(
-        vertices.into(),
-        Arc::from(border.indices()),
-        Arc::from(border.batches()),
+        mesh.vertices().iter().map(map).collect(),
+        Arc::from(mesh.indices()),
+        Arc::from(mesh.batches()),
     )
     .ok()
 }
