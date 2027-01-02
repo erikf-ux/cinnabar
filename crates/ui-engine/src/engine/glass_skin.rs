@@ -15,10 +15,15 @@ use super::{
     screen::{CustomDraw, PaintError},
 };
 
+mod switch;
+use switch::{Switch, switch};
+
 /// Width of the bright rim that stands for the lens edge of a pane, in GUI pixels.
 const RIM: f32 = 1.5;
 /// A slot's gap to its cell on each side, in GUI pixels, so neighbours do not touch.
 const SLOT_GAP: f32 = 0.5;
+/// How far vanilla's top tabs reach into the pane below them, with a gap to it, in GUI pixels.
+const TAB_OVERLAP: f32 = 5.0;
 /// Opacity a hover text keeps behind its words, whatever the panels' tint.
 const TOOLTIP_ALPHA: u8 = 225;
 
@@ -36,8 +41,11 @@ pub(super) enum Part {
     Button(ButtonState),
     Tab {
         front: bool,
+        /// Above its pane rather than beside it.
+        top: bool,
     },
     Handle,
+    Switch(Switch),
     /// Art the glass leaves out.
     Nothing,
 }
@@ -108,15 +116,25 @@ pub(super) fn part(texture: &str, control: &str) -> Option<Part> {
         "recipe_book_red_button" => Part::Button(Warning),
         // The black square behind the player's picture hides the rounded well below it.
         "Black" if control == "player_bg" => Part::Nothing,
+        // The square line and shadow over a list, which has a rounded edge of its own.
+        "White" if matches!(control, "top_overlay" | "top_shadow") => Part::Nothing,
+        _ if let Some(switch) = switch(name) => Part::Switch(switch),
         _ => {
-            let tab = ["TabTop", "TabLeft", "TabRight"]
+            let (side, tab) = ["TabTop", "TabLeft", "TabRight"]
                 .iter()
-                .find_map(|side| name.strip_prefix(side))?;
+                .find_map(|side| Some((*side, name.strip_prefix(side)?)))?;
             Part::Tab {
                 front: tab.starts_with("Front"),
+                top: side == "TabTop",
             }
         }
     })
+}
+
+/// Whether `texture` is the picture on a tab above a pane; `key` is the control's path.
+fn is_tab_icon(texture: &str, key: &str) -> bool {
+    (texture.starts_with("textures/ui/icon_recipe_") || texture == "textures/ui/magnifyingGlass")
+        && key.split('/').any(|part| part.contains("_tab"))
 }
 
 /// A rounded shape's renderer properties.
@@ -159,7 +177,8 @@ impl Canvas<'_> {
             return Ok(false);
         };
         let Some(part) = part(texture, &node.name) else {
-            return self.light_icon(glass, node, drawn, texture, opacity);
+            return Ok(self.light_icon(glass, node, drawn, texture, opacity)?
+                || self.tab_icon(node, drawn, texture, opacity)?);
         };
         let whole = drawn.slice.unwrap_or(drawn.dest);
         let (x, y) = (whole.x - drawn.dest.x, whole.y - drawn.dest.y);
@@ -198,6 +217,38 @@ impl Canvas<'_> {
         }
     }
 
+    /// The icon on a recipe book tab, moved to the middle of the shorter glass tab.
+    fn tab_icon(
+        &mut self,
+        node: &DrawNode,
+        drawn: &json_ui::Animated,
+        texture: &str,
+        opacity: f32,
+    ) -> Result<bool, PaintError> {
+        let Draw::Sprite {
+            uv, color, filter, ..
+        } = &node.draw
+        else {
+            return Ok(false);
+        };
+        if !is_tab_icon(texture, &node.key) {
+            return Ok(false);
+        }
+        let [r, g, b, a] = drawn.color.unwrap_or(*color);
+        let color = [r, g, b, (f32::from(a) * opacity.clamp(0.0, 1.0)) as u8];
+        let uv = drawn.uv.unwrap_or(*uv);
+        let [x0, y0, x1, y1] = self.snapped(&drawn.dest);
+        let up = (TAB_OVERLAP * 0.5 * self.px).round();
+        let dest = [x0, y0 - up, x1, y1 - up];
+        if self.paint_native_sprite(texture, uv, color, *filter, dest, drawn.repeat)? {
+            return Ok(true);
+        }
+        match self.sprite_with_repeat(texture, uv, color, *filter, drawn.repeat) {
+            Some(visual) => self.push(visual, dest).map(|()| true),
+            None => Ok(false),
+        }
+    }
+
     fn glass_part(
         &mut self,
         glass: ContainerGlass,
@@ -214,6 +265,7 @@ impl Canvas<'_> {
         };
         match part {
             Part::Nothing => Ok(()),
+            Part::Switch(switch) => self.glass_switch(glass, switch, dest, opacity),
             Part::Panel => self.glass_panel(glass, dest, opacity),
             Part::Well => shape(0.0, small, shade(70), white(36)),
             Part::Slot(tone) => {
@@ -236,13 +288,17 @@ impl Canvas<'_> {
                 };
                 shape(0.0, small, fill, edge)
             }
-            Part::Tab { front } => {
+            Part::Tab { front, top } => {
                 let (fill, edge) = if front {
                     (white(74), white(120))
                 } else {
                     (white(22), white(44))
                 };
-                shape(0.0, small, fill, edge)
+                let mut tab = inset(dest, SLOT_GAP * self.px);
+                if top {
+                    tab[3] -= (TAB_OVERLAP * self.px).min((tab[3] - tab[1]) * 0.5);
+                }
+                self.glass_shape(tab, small, fill, edge, opacity)
             }
             Part::Handle => shape(0.0, small, white(190), white(230)),
         }

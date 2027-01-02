@@ -44,7 +44,9 @@ pub(in crate::ui_runtime::presentation) struct SemanticHud {
     language: [usize; 3],
     // Keep the language tables alive so their addresses cannot be reused under this key.
     _translator: Translator,
-    chat_rows: Vec<u64>,
+    /// The shown rows' identities, with how many messages joined each.
+    chat_rows: Vec<(u64, u32)>,
+    chat_log: Option<ui::chat_log::ChatLogStyle>,
     chat_options: Option<(f64, char, char, bool)>,
     sidebar_key: Option<(u64, u64, bool)>,
     pub(super) bosses: Vec<BossBarView>,
@@ -421,18 +423,35 @@ impl SemanticHud {
             let rounds_late = seconds(received_millis) > seconds(leaves) - options.0 - 1.0;
             clock.before(leaves.saturating_add(u64::from(rounds_late)))
         };
-        let rows = || {
-            runtime
-                .chat()
+        let store = runtime.chat();
+        let log = store.log().shown();
+        // Rows of the store are their own identity; the log's also change as repeats join.
+        let received = || {
+            store
                 .observed_rows()
-                .skip(
-                    runtime
-                        .chat()
-                        .messages()
-                        .len()
-                        .saturating_sub(MAX_CHAT_LINES),
-                )
-                .filter(|(_, line)| !hidden && shows(line.received_millis))
+                .skip(store.messages().len().saturating_sub(MAX_CHAT_LINES))
+                .filter(|_| log.is_none())
+                .map(|(id, line)| ((id, 0), line, None))
+        };
+        let logged = || {
+            log.into_iter().flat_map(|style| {
+                let rows = store.log().rows();
+                rows.iter()
+                    .skip(rows.len().saturating_sub(MAX_CHAT_LINES))
+                    .filter(|row| !row.divider)
+                    .map(move |row| {
+                        (
+                            (row.id, row.repeats),
+                            &row.message,
+                            Some((row, style.clock)),
+                        )
+                    })
+            })
+        };
+        let rows = || {
+            received()
+                .chain(logged())
+                .filter(|(_, line, _)| !hidden && shows(line.received_millis))
         };
         let mut changed = replace(
             &mut self.model.chat_color,
@@ -449,25 +468,31 @@ impl SemanticHud {
         );
         if reset
             || self.chat_options != Some(options)
-            || !rows().map(|(id, _)| id).eq(self.chat_rows.iter().copied())
+            || self.chat_log != log
+            || !rows().map(|(id, ..)| id).eq(self.chat_rows.iter().copied())
         {
             self.chat_rows.clear();
             self.model.chat = rows()
-                .map(|(id, line)| {
+                .map(|(id, line, logged)| {
                     let born = born(clock, line.received_millis);
                     self.chat_rows.push(id);
                     let text = resolve_chat_line(line, |key| runtime.translation(key));
+                    let text = match logged {
+                        Some((row, clock)) => row.decorate(&text, clock).into_owned(),
+                        None => text.into_owned(),
+                    };
                     Timed {
-                        text: text.into_owned(),
+                        text,
                         born: seconds(born),
                     }
                 })
                 .collect();
             self.chat_options = Some(options);
+            self.chat_log = log;
             changed = true;
         }
         // A future timestamp advances only the row clock, keeping its resolved text.
-        for ((_, line), model) in rows().zip(&mut self.model.chat) {
+        for ((_, line, _), model) in rows().zip(&mut self.model.chat) {
             changed |= replace(&mut model.born, seconds(born(clock, line.received_millis)));
         }
         changed |= replace(

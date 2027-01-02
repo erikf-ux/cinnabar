@@ -450,7 +450,10 @@ impl ModHosts {
             let screens = host.screens();
             (
                 host.package().is_some() && host.is_active() && host.grants().screen,
-                screens.overlay.is_some() || screens.view.is_some() || screens.glass.is_some(),
+                screens.overlay.is_some()
+                    || screens.view.is_some()
+                    || screens.glass.is_some()
+                    || screens.chat.is_some(),
             )
         }))
     }

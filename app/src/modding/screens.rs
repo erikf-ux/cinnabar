@@ -647,8 +647,20 @@ pub(super) fn publish(host: &ModHost, presentation: &mut UiPresentationRuntime) 
         view: screens.view.as_ref(),
         focus: screens.focus.as_ref(),
         glass: screens.glass,
+        chat_glass: screens.chat.and_then(|chat| chat.glass),
         data: &screens.data,
     }))
+}
+
+/// Hands the host's chat style to the chat; a stopped mod leaves the client's own. Whether it
+/// changed.
+pub(super) fn publish_chat(host: Option<&ModHost>, ui: &mut UiRuntime) -> bool {
+    let chat = host
+        .filter(|host| host.is_active())
+        .and_then(|host| host.screens().chat);
+    let log = ui.chat_log_mut();
+    log.set_clock(mod_host::ModChat::time_of_day);
+    log.set_style(chat.map(|chat| chat.log))
 }
 
 #[cfg(test)]

@@ -286,6 +286,11 @@ impl UiRuntime {
         &self.session.chat
     }
 
+    /// The history the chat keeps across servers, for its style, clock and server name.
+    pub const fn chat_log_mut(&mut self) -> &mut ui::chat_log::ChatLog {
+        self.session.chat.log_mut()
+    }
+
     /// Clears displayed chat while preserving server ordering, input and pending sends.
     pub fn clear_chat_messages(&mut self) {
         self.session.chat.clear_messages();

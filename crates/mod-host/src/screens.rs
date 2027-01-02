@@ -109,7 +109,23 @@ pub struct ModScreens {
     pub focus: Option<(u64, String)>,
     /// The look of the container screens themselves.
     pub glass: Option<ui::container_glass::ContainerGlass>,
+    pub chat: Option<ModChat>,
     pub data: screen::Modal,
+}
+
+/// The history and look a mod asks the client's chat for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ModChat {
+    pub glass: Option<ui::container_glass::ContainerGlass>,
+    pub log: ui::chat_log::ChatLogStyle,
+}
+
+impl ModChat {
+    /// Seconds since local midnight by the operating system's clock, for the chat's times.
+    pub fn time_of_day() -> u32 {
+        use chrono::Timelike;
+        chrono::Local::now().num_seconds_from_midnight()
+    }
 }
 
 /// A loaded package's declarations and screen files.

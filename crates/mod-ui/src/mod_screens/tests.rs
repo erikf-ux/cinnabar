@@ -75,6 +75,7 @@ fn overlapping_screens() -> ModUi {
             view: None,
             focus: None,
             glass: None,
+            chat_glass: None,
             data: &screen::Modal::default(),
         }),
         0,
@@ -244,6 +245,7 @@ fn publishing_the_same_screens_reports_no_change() {
                 view: None,
                 focus,
                 glass: None,
+                chat_glass: None,
                 data,
             };
             ui.set_mod_screens(Some(input), 0)

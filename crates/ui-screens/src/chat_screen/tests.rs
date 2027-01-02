@@ -56,6 +56,7 @@ fn long_multiline_chat_history_preserves_raw_and_translated_message_tails() {
             editor: &editor,
             messages: &messages,
             first_message_id: 1,
+            log: None,
             suggestions: &[],
             usage: None,
             selected_suggestion: None,
@@ -121,6 +122,7 @@ fn a_display_rewrite_cannot_replace_a_server_message_command() {
         editor: &ui::ChatEditor::new(ui::MAX_CHAT_INPUT_BYTES).unwrap(),
         messages: &messages,
         first_message_id: 1,
+        log: None,
         suggestions: &[],
         usage: None,
         selected_suggestion: None,
@@ -176,6 +178,7 @@ fn only_chat_history_background_follows_opacity_on_rebind() {
         editor: &editor,
         messages: &messages,
         first_message_id: 1,
+        log: None,
         suggestions: &[],
         usage: None,
         selected_suggestion: None,
@@ -503,6 +506,7 @@ fn bedrock_chat_input_draws_vanilla_chat_screen_content() {
                     editor: &editor,
                     messages: &VecDeque::new(),
                     first_message_id: 1,
+                    log: None,
                     suggestions,
                     usage: None,
                     selected_suggestion: None,
@@ -550,6 +554,7 @@ fn history_reuses_unchanged_rows_across_typing_and_fifo_rollover() {
             editor: &editor,
             messages,
             first_message_id: first,
+            log: None,
             suggestions: &[],
             usage: None,
             selected_suggestion: None,
@@ -557,7 +562,14 @@ fn history_reuses_unchanged_rows_across_typing_and_fifo_rollover() {
             clocks: &clocks,
             now_millis: 100,
         };
-        let cached = chat_data_with_history(&input, &settings, &|_| None, &mut rows, language);
+        let cached = chat_data_with_history(
+            &input,
+            window::Window::default().lines(&input, None),
+            &settings,
+            &|_| None,
+            &mut rows,
+            language,
+        );
         assert_eq!(rows.rebuilt, rebuilt);
         assert_eq!(cached, chat_data(&input, &settings, &|_| None));
     };

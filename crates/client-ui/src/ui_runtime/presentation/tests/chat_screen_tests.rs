@@ -268,7 +268,7 @@ fn centre(bounds: ui::UiRect) -> UiPoint {
 }
 
 /// A survival session with an authoritative selected hotbar slot.
-fn gameplay_runtime(player_runtime: &mut player_state::PlayerState) -> UiRuntime {
+pub(super) fn gameplay_runtime(player_runtime: &mut player_state::PlayerState) -> UiRuntime {
     let mut runtime = UiRuntime::new(1);
     player_runtime
         .facts

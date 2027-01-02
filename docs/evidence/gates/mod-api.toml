@@ -377,6 +377,13 @@ summary = "The glass look of container screens is checked with synthetic art onl
 closes_when = "Live captures of each container type with vanilla art, in light and dark glass and with a server pack, show readable labels and no leftover panel art."
 
 [[gap]]
+id = "mod-api-chat-style"
+kind = "unverified"
+paths = ["crates/ui/src/chat/log.rs", "crates/ui-screens/src/chat_screen/window.rs"]
+summary = "The lasting chat history, its glass panes, times and counts are checked with synthetic screens only."
+closes_when = "A live session with vanilla art shows them across a transfer, a disconnect and a dimension change, with links, mentions and a server pack's own message rows working."
+
+[[gap]]
 id = "mod-api-player-heads"
 kind = "unverified"
 paths = ["crates/mod-ui/src/hud_surface/heads.rs", "crates/client-ui/src/ui_runtime/player_roster.rs"]

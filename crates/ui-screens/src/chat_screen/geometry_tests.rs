@@ -91,6 +91,7 @@ fn chat(
             editor: &editor,
             messages: &VecDeque::new(),
             first_message_id: 1,
+            log: None,
             suggestions: &suggestions,
             usage: None,
             selected_suggestion: None,
@@ -240,6 +241,17 @@ fn draw_history(
     messages: [&str; 2],
     viewport: [f64; 2],
 ) -> Vec<json_ui::DrawNode> {
+    let context = crate::chat_position::placed(crate::menu_screens::retail_context(), top);
+    draw_history_in(catalog, reference, context, messages, viewport)
+}
+
+fn draw_history_in(
+    catalog: &Catalog,
+    reference: &str,
+    context: json_ui::Context,
+    messages: [&str; 2],
+    viewport: [f64; 2],
+) -> Vec<json_ui::DrawNode> {
     let env = LayoutEnv {
         text: &Resources,
         textures: &Resources,
@@ -261,7 +273,6 @@ fn draw_history(
                 .into(),
         );
     }
-    let context = crate::chat_position::placed(crate::menu_screens::retail_context(), top);
     let root = json_ui::resolve(catalog, reference, &context)
         .control
         .unwrap();
@@ -295,6 +306,55 @@ fn message<'a>(nodes: &'a [json_ui::DrawNode], wanted: &str) -> &'a json_ui::Dra
         .iter()
         .find(|node| matches!(&node.draw, Draw::Text { text, .. } if text == wanted))
         .unwrap_or_else(|| panic!("{wanted} is not drawn"))
+}
+
+/// On glass, one pane holds every row and another the input line; no dark box is left.
+#[test]
+fn glass_panes_hold_the_history_and_the_input_line() {
+    let catalog = history_catalog();
+    let wrapped = "x".repeat(53);
+    for viewport in [[360.0, 200.0], [640.0, 360.0]] {
+        for top in [false, true] {
+            let context = crate::chat_position::placed(crate::menu_screens::retail_context(), top)
+                .with_flag(crate::chat_position::GLASS_FLAG, true);
+            let messages = ["short", wrapped.as_str()];
+            let nodes = draw_history_in(
+                &catalog,
+                "chat.java_chat_content",
+                context,
+                messages,
+                viewport,
+            );
+            let case = format!("{viewport:?}, top {top}");
+            let of = |texture: &str| {
+                nodes
+                    .iter()
+                    .filter(|node| matches!(&node.draw, Draw::Sprite { texture: drawn, .. } if drawn == texture))
+                    .map(|node| node.dest)
+                    .collect::<Vec<_>>()
+            };
+            assert!(of("textures/ui/Black").is_empty(), "{case}");
+            let panes = of("textures/ui/dialog_background_opaque");
+            assert_eq!(panes.len(), 2, "{case}");
+            let holds = |pane: json_ui::RectOut, inner: json_ui::RectOut| {
+                inner.x >= pane.x + 4.0
+                    && inner.x + inner.w <= pane.x + pane.w
+                    && inner.y >= pane.y + 3.0
+                    && inner.y + inner.h <= pane.y + pane.h - 3.0
+            };
+            for text in messages {
+                assert!(
+                    holds(panes[0], message(&nodes, text).dest),
+                    "{case} {panes:?}"
+                );
+            }
+            for pane in &panes {
+                assert!(pane.x >= 0.0 && pane.y >= 0.0, "{case} {pane:?}");
+                assert!(pane.x + pane.w <= viewport[0] && pane.y + pane.h <= viewport[1]);
+            }
+            assert!(panes[0].y + panes[0].h <= panes[1].y, "{case} {panes:?}");
+        }
+    }
 }
 
 /// Opening chat swaps the HUD's rows for its own, so any difference makes the lines jump.
@@ -502,6 +562,7 @@ fn bedrock_chat_input_rests_completions_on_the_input_bar_and_keeps_text_flush_le
                 editor: &editor,
                 messages: &VecDeque::new(),
                 first_message_id: 1,
+                log: None,
                 suggestions: &suggestions,
                 usage: (count > 0).then_some(usage),
                 selected_suggestion: None,

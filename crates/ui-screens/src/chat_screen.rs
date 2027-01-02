@@ -98,13 +98,18 @@ pub struct ChatScreen {
     history_bounds: Option<UiRect>,
     /// Virtual px scrolled up from the newest message.
     from_bottom: f64,
-    history_revision: (u64, usize),
+    history_revision: Option<(u64, u64)>,
+    window: window::Window,
     open: bool,
     /// Logical px per virtual px, from the last frame.
     scale: f32,
     pointer: Option<UiPoint>,
     /// The chat context, kept while the engine context, placement, input style and width stay.
-    context: crate::hud_placement::PlacedContext<(crate::hud_placement::HudPlacement, bool, f64)>,
+    context:
+        crate::hud_placement::PlacedContext<(crate::hud_placement::HudPlacement, bool, bool, f64)>,
+    /// The look a mod asks for; the native Bedrock layout keeps its own art.
+    pub glass: Option<ui::container_glass::ContainerGlass>,
+    painted_glass: Option<ui::container_glass::ContainerGlass>,
 }
 
 /// What one chat paint reads from the client's chat state.
@@ -116,6 +121,8 @@ pub struct ChatInput<'a> {
     pub messages: &'a VecDeque<ui::ChatMessage>,
     /// The first retained row's monotonic identity, independent of network FIFO batches.
     pub first_message_id: u64,
+    /// The lasting history, which replaces `messages` while it is shown.
+    pub log: Option<&'a ui::chat_log::ChatLog>,
     pub suggestions: &'a [Arc<str>],
     pub usage: Option<&'a str>,
     /// The keyboard-selected suggestion.
@@ -138,11 +145,18 @@ impl ChatScreen {
         self.settled = false;
         if !self.open {
             self.from_bottom = 0.0;
+            self.window = window::Window::default();
         }
         self.open = true;
         let translate = frame.translate;
+        let scroll = self.scroll.as_ref();
+        let lines = self.window.lines(
+            &input,
+            scroll.map(|(_, metrics)| (metrics, self.from_bottom)),
+        );
         let mut data = chat_data_with_history(
             &input,
+            lines,
             &self.settings,
             translate,
             &mut self.rows,
@@ -161,7 +175,7 @@ impl ChatScreen {
             data.set_control_values(name, metrics.feedback());
         }
         let view = self.view_state(input.selected_suggestion);
-        let revision = (input.first_message_id, input.messages.len());
+        let revision = self.rows.span();
         let anchors = if revision != self.history_revision {
             history::anchors(
                 self.screen.nodes(),
@@ -174,16 +188,24 @@ impl ChatScreen {
         };
         self.history_revision = revision;
         let options = &self.settings.options;
+        let glass = self
+            .glass
+            .filter(|_| !options.bedrock_chat_input() && options.value(SettingId::HideChat) == 0);
+        if std::mem::replace(&mut self.painted_glass, glass) != glass {
+            self.paint.forget();
+        }
         let context = self.context.get(
             engine.context(),
             (
                 crate::hud_placement::HudPlacement::from_settings(options),
                 options.bedrock_chat_input(),
+                glass.is_some(),
                 options.chat_message_max_width(),
             ),
-            |base, (placement, bedrock, width)| {
+            |base, (placement, bedrock, glass, width)| {
                 let base = crate::settings_chat::with_message_width(placement.placed(base), width);
                 crate::chat_position::with_input(base, bedrock)
+                    .with_flag(crate::chat_position::GLASS_FLAG, glass)
             },
         );
         let catalog = Arc::clone(engine.screen_catalog(CHAT_SCREEN));
@@ -206,6 +228,7 @@ impl ChatScreen {
         };
         let art = ScreenArt {
             text_format: Some(&text_format),
+            glass,
             pointer: self.pointer.map(|point| {
                 [
                     (point.x() - frame.safe_area.left()) / px,
@@ -561,6 +584,15 @@ impl ChatScreen {
             };
             max - at.offset_for_wheel(f64::from(delta))
         };
+        self.window.heading = if delta > 0.0 {
+            window::Heading::Older
+        } else {
+            window::Heading::Newer
+        };
+        if self.window.newer {
+            // Short of the end, which would follow the newest rows, until those are bound.
+            self.from_bottom = self.from_bottom.max(1.0);
+        }
     }
 
     /// Retains the clicked target while the native popup owns chat input.
@@ -627,6 +659,11 @@ impl ChatScreen {
             .collect()
     }
 
+    #[cfg(test)]
+    fn rows_bound(&self) -> usize {
+        self.rows.bound()
+    }
+
     fn view_state(&self, selected: Option<usize>) -> ViewState {
         let selected = selected.and_then(|selected| {
             self.hits
@@ -688,6 +725,7 @@ fn chat_data(
 ) -> DataSource {
     chat_data_with_history(
         input,
+        window::Window::default().lines(input, None),
         settings,
         translate,
         &mut history::Rows::default(),
@@ -698,6 +736,7 @@ fn chat_data(
 /// The edit box and suggestions change independently of the message history.
 fn chat_data_with_history(
     input: &ChatInput<'_>,
+    lines: Vec<window::Line>,
     settings: &ChatSettings,
     translate: &dyn Fn(&str) -> Option<Arc<str>>,
     rows: &mut history::Rows,
@@ -741,10 +780,10 @@ fn chat_data_with_history(
         "#send_button_accessibility_text",
         text("accessibility.chat.tts.send", ""),
     );
+    let hidden = settings.value(SettingId::HideChat) != 0;
     rows.bind(
         &mut data,
-        input,
-        settings.value(SettingId::HideChat) != 0,
+        if hidden { Vec::new() } else { lines },
         (
             crate::settings_chat::chat_text(settings),
             crate::settings_chat::background_opacity(settings),
@@ -861,3 +900,6 @@ mod history_tests;
 mod hover_tests;
 #[cfg(test)]
 mod tests;
+mod window;
+#[cfg(test)]
+mod window_tests;

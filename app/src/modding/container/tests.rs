@@ -778,7 +778,7 @@ fn the_packed_helper_opens_its_menu_and_lights_up_the_dark() {
     let mut menu = Menu::new();
     let places = menu.draw(&game, Some("menu"));
     assert!(places.contains_key("mod.close"));
-    menu.click(&mut game, "page_4", 0.5);
+    menu.click(&mut game, "page_5", 0.5);
     menu.draw(&game, Some("menu-view"));
     assert_eq!(menu.click(&mut game, "light", 0.5), Some(1500.0));
     let half = menu.click(&mut game, "gamma", 0.5).unwrap();
@@ -791,7 +791,7 @@ fn the_packed_helper_opens_its_menu_and_lights_up_the_dark() {
     assert!(game.host.screens().overlay.is_none());
     menu.click(&mut game, "buttons", 0.5);
     // Fullbright moves to L; the menu waits for the key and takes no other action from it.
-    menu.click(&mut game, "page_4", 0.5);
+    menu.click(&mut game, "page_5", 0.5);
     menu.click(&mut game, "key_light", 0.5);
     assert!(game.host.panel().unwrap().capture_key);
     game.play(&["KeyL"], Vec::new());
@@ -904,6 +904,40 @@ fn the_packed_helper_draws_containers_as_glass() {
     menu.click(&mut again, "page_3", 0.5);
     menu.click(&mut again, "glass", 0.5);
     assert!(again.host.screens().glass.is_none());
+}
+
+/// The chat's history and look reach the client, follow the menu and survive a restart.
+#[test]
+fn the_packed_helper_extends_the_chat() {
+    use ui::chat_log::{ChatClock, ChatCombine};
+    let Some(mut game) = Game::new() else {
+        return;
+    };
+    super::super::screens::publish_chat(Some(&game.host), &mut game.ui);
+    let log = game.ui.chat().log().shown().unwrap();
+    assert_eq!((log.rows, log.keep), (1_000, true));
+    assert_eq!(log.clock, ChatClock::Seconds);
+    assert_eq!(log.combine, ChatCombine::Consecutive);
+    assert!(game.host.screens().chat.unwrap().glass.unwrap().is_dark());
+    for _ in 0..3 {
+        game.ui.push_local_chat_line("Hallo".into(), 0);
+    }
+    let rows = game.ui.chat().log().rows();
+    assert_eq!((rows.len(), rows[0].repeats), (1, 3));
+    assert!(rows[0].time.is_some_and(|time| time < 86_400));
+    game.play(&["KeyM"], Vec::new());
+    let mut menu = Menu::new();
+    menu.click(&mut game, "page_4", 0.5);
+    menu.click(&mut game, "chat_combine", 0.5);
+    menu.click(&mut game, "chat_seconds", 0.5);
+    let chosen = game.host.screens().chat.unwrap();
+    assert_eq!(chosen.log.combine, ChatCombine::Off);
+    assert_eq!(chosen.log.clock, ChatClock::Minutes);
+    game.settle();
+    let mut again = game.restarted();
+    assert_eq!(again.host.screens().chat, Some(chosen));
+    super::super::screens::publish_chat(None, &mut again.ui);
+    assert!(again.ui.chat().log().shown().is_none());
 }
 
 /// Whatever frame the menu is in, it stays within what a frame allows.

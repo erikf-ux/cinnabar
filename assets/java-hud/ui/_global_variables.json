@@ -7,6 +7,8 @@
   "$cinnabar_chat_top": false,
   // The Video setting that opens vanilla Bedrock's full chat screen instead of Java's input line.
   "$cinnabar_chat_input_bedrock": false,
+  // Set while a mod draws the open chat as glass, in Java's layout only.
+  "$cinnabar_chat_glass": false,
   "$cinnabar_chat_width": 320,
   "$cinnabar_chat_history_bottom": -40,
   // The Video setting that raises the bottom HUD and chat by vanilla desktop's hotbar clearance.

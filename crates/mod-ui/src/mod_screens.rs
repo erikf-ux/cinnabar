@@ -35,6 +35,8 @@ pub struct ModScreensInput<'a> {
     pub focus: Option<&'a (u64, String)>,
     /// The look of the container screens themselves.
     pub glass: Option<ui::container_glass::ContainerGlass>,
+    /// The look of the open chat.
+    pub chat_glass: Option<ui::container_glass::ContainerGlass>,
     pub data: &'a screen::Modal,
 }
 
@@ -45,6 +47,7 @@ pub(super) struct ModScreens {
     /// The revision of the last focus request applied.
     focus_applied: u64,
     glass: Option<ui::container_glass::ContainerGlass>,
+    chat_glass: Option<ui::container_glass::ContainerGlass>,
     /// Selection edits waiting for the mod adapter after vanilla input routing.
     pending_edits: ModalEdits,
     /// Every `#item_id_aux` key the bound data names, for the item icons.
@@ -62,6 +65,7 @@ impl ModScreens {
             view: TemplateScreen::default(),
             focus_applied: 0,
             glass: None,
+            chat_glass: None,
             pending_edits: ModalEdits::default(),
             icon_keys: BTreeSet::new(),
             layout,
@@ -145,6 +149,8 @@ impl ModUi {
         }
         changed |= screens.glass != input.glass;
         screens.glass = input.glass;
+        changed |= screens.chat_glass != input.chat_glass;
+        screens.chat_glass = input.chat_glass;
         screens.icon_keys = icon_keys(input.data);
         if let Some((revision, control)) = input.focus
             && *revision > screens.focus_applied
@@ -161,6 +167,11 @@ impl ModUi {
     /// The glass look the mod asks container screens to draw in.
     pub fn container_glass(&self) -> Option<ui::container_glass::ContainerGlass> {
         self.mod_screens.as_ref()?.glass
+    }
+
+    /// The glass look the mod asks the open chat to draw in.
+    pub fn chat_glass(&self) -> Option<ui::container_glass::ContainerGlass> {
+        self.mod_screens.as_ref()?.chat_glass
     }
 
     /// The container screen the last build drew, as the mod's `screen.layout` reports it.

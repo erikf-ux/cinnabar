@@ -42,6 +42,7 @@ fn same_screens(actual: &ModScreens, expected: &ModScreens) {
         view,
         focus,
         glass,
+        chat,
         data,
     } = actual;
     let host_screen::Modal {
@@ -55,6 +56,7 @@ fn same_screens(actual: &ModScreens, expected: &ModScreens) {
     assert_eq!(view, &expected.view);
     assert_eq!(focus, &expected.focus);
     assert_eq!(glass, &expected.glass);
+    assert_eq!(chat, &expected.chat);
     assert_eq!(template, &expected.data.template);
     assert_eq!(collections, &expected.data.collections);
     assert_eq!(values, &expected.data.values);
@@ -762,4 +764,43 @@ fn a_glass_look_stays_within_its_bounds() {
     assert!(staged(&state).glass.is_none());
     state.grants.screen = false;
     assert!(state.set_glass(None).unwrap().is_err());
+}
+
+/// A chat style is checked as a whole, kept until replaced and needs the screen grant.
+#[test]
+fn a_chat_style_stays_within_its_bounds() {
+    let style = |history| screen::ChatStyle {
+        glass: None,
+        history,
+        keep: true,
+        clock: screen::ChatClock::Minutes,
+        combine: screen::ChatCombine::All,
+    };
+    let mut state = state();
+    state.set_chat(Some(style(10_000))).unwrap().unwrap();
+    let chat = staged(&state).chat.unwrap();
+    assert_eq!((chat.log.rows, chat.log.keep), (10_000, true));
+    assert_eq!(chat.log.clock, ::ui::chat_log::ChatClock::Minutes);
+    assert_eq!(chat.log.combine, ::ui::chat_log::ChatCombine::All);
+    let wrong_glass = screen::ChatStyle {
+        glass: Some(screen::GlassStyle {
+            blur: 99.0,
+            tint: screen::Rgba {
+                r: 0.0,
+                g: 0.0,
+                b: 0.0,
+                a: 0.0,
+            },
+            radius: 0.0,
+        }),
+        ..style(200)
+    };
+    for wrong in [style(99), style(10_001), wrong_glass] {
+        assert!(state.set_chat(Some(wrong)).unwrap().is_err());
+    }
+    assert_eq!(staged(&state).chat, Some(chat));
+    state.set_chat(None).unwrap().unwrap();
+    assert!(staged(&state).chat.is_none());
+    state.grants.screen = false;
+    assert!(state.set_chat(None).unwrap().is_err());
 }

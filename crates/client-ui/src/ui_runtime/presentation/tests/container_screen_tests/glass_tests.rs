@@ -121,6 +121,7 @@ fn a_glass_inventory_keeps_every_slot_where_it_was() {
             view: None,
             focus: None,
             glass,
+            chat_glass: None,
             data: &data,
         }));
         let mut image = None;
@@ -210,6 +211,7 @@ fn glass_keeps_its_shape_and_colour_at_every_rounding() {
                         tint,
                         radius,
                     }),
+                    chat_glass: None,
                     data: &data,
                 }));
                 image = Some(

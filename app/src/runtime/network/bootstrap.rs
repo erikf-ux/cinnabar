@@ -175,6 +175,7 @@ pub(super) fn apply(
         .player_roster
         .set_own(std::sync::Arc::clone(&xuid), local_player_uuid);
     ui_runtime.set_chat_identity(identity.display_name.into(), xuid);
+    ui_runtime.chat_log_mut().set_server(&level_name);
     ui_runtime.session.player_roster.set_level_name(level_name);
     movement_effects.begin_session(session_generation);
     movement_speed.begin_session(session_generation, bootstrap.dimension);

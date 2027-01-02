@@ -25,6 +25,7 @@ pub use boss_bars::{
     BossAction, BossBarDiagnostics, BossBarEvent, BossBarStore, BossBarView, BossColor,
     BossOverlay, BossStyle, MAX_BOSS_BARS, MAX_BOSS_RETAINED_TEXT_BYTES, MAX_SHOWN_BOSS_BARS,
 };
+pub use chat::log as chat_log;
 pub use chat::{
     ChatApplyResult, ChatAutocompleteAction, ChatAutocompleteApply, ChatAutocompleteDelta,
     ChatAutocompleteError, ChatAutocompleteRequest, ChatAutocompleteResponse,

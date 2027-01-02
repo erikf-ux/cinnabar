@@ -21,7 +21,9 @@ use server_experience::{
 };
 
 mod screen_write;
+use crate::screens::ModChat;
 use ::ui::{
+    chat_log,
     container_glass::{ContainerGlass, MAX_GLASS_RADIUS},
     mod_panel::backdrop::MAX_BACKDROP_BLUR,
 };
@@ -226,6 +228,10 @@ impl screen::Host for State {
                 .transpose()
                 .map(ScreenWrite::Glass)
         })
+    }
+
+    fn set_chat(&mut self, style: Option<screen::ChatStyle>) -> Result<Result<(), String>> {
+        self.stage(0, |_| style.map(chat).transpose().map(ScreenWrite::Chat))
     }
 
     fn open_view(&mut self, template: Option<String>) -> Result<Result<(), String>> {
@@ -497,6 +503,35 @@ fn recipe(recipe: &data::Recipe) -> recipes::Recipe {
             .collect(),
         outputs: recipe.outputs.iter().map(stack).collect(),
     }
+}
+
+/// Checks a chat style against the client's bounds.
+fn chat(style: screen::ChatStyle) -> Result<ModChat, String> {
+    let rows = style.history as usize;
+    if !(chat_log::MIN_CHAT_LOG_ROWS..=chat_log::MAX_CHAT_LOG_ROWS).contains(&rows) {
+        return Err(format!(
+            "chat history must be {} to {} rows",
+            chat_log::MIN_CHAT_LOG_ROWS,
+            chat_log::MAX_CHAT_LOG_ROWS
+        ));
+    }
+    Ok(ModChat {
+        glass: style.glass.map(container_glass).transpose()?,
+        log: chat_log::ChatLogStyle {
+            rows,
+            keep: style.keep,
+            clock: match style.clock {
+                screen::ChatClock::Off => chat_log::ChatClock::Off,
+                screen::ChatClock::Minutes => chat_log::ChatClock::Minutes,
+                screen::ChatClock::Seconds => chat_log::ChatClock::Seconds,
+            },
+            combine: match style.combine {
+                screen::ChatCombine::Off => chat_log::ChatCombine::Off,
+                screen::ChatCombine::Consecutive => chat_log::ChatCombine::Consecutive,
+                screen::ChatCombine::All => chat_log::ChatCombine::All,
+            },
+        },
+    })
 }
 
 /// Checks a glass look against the client's bounds.

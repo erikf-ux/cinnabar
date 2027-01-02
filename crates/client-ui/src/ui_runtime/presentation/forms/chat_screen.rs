@@ -49,6 +49,7 @@ impl UiPresentationRuntime {
         if let Some(end) = self.screens.chat.coordinates.feedback_until() {
             self.time.clock.before(end);
         }
+        self.screens.chat.glass = self.screens.mod_ui.chat_glass();
         self.screens.chat.paint(
             renderer,
             ChatInput {
@@ -60,6 +61,7 @@ impl UiPresentationRuntime {
                     .observed_rows()
                     .next()
                     .map_or(0, |(id, _)| id),
+                log: Some(runtime.chat().log()),
                 suggestions: runtime.chat_suggestions(),
                 usage: runtime.chat_usage_hint(),
                 selected_suggestion: runtime.chat_selected_suggestion(),

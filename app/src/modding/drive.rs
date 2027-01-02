@@ -791,6 +791,9 @@ pub(super) fn drive_mod(
         }
     }
     let hosts = &extension.hosts;
+    client_shell::ui_resources::update(&mut ui, |ui| {
+        screens::publish_chat(hosts.screen_owner().map(|owner| hosts.host(owner)), ui)
+    });
     client_shell::ui_resources::update(&mut presentation, |presentation| {
         let buttons_changed = presentation.set_mod_touch_buttons(
             hosts

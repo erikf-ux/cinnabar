@@ -8,6 +8,7 @@
 pub mod arrange;
 pub mod boost;
 pub mod buttons;
+pub mod chat;
 pub mod glass;
 mod helper;
 pub mod job;

@@ -4,6 +4,7 @@ use crate::boost::{
     MAX_BLOCKS, MAX_DROPS, MAX_MOBS, MAX_PARTICLE_BLOCKS, MAX_PARTICLES, MAX_PLAYER_BLOCKS,
     MAX_PLAYERS, MAX_VIEW, MIN_PARTICLES, VIEW_OFF,
 };
+use crate::chat::{MAX_ROWS, MIN_ROWS};
 use crate::glass::{MAX_BLUR, MAX_COVER, MAX_ROUND};
 use crate::presets::{MAX_GAMMA, MAX_SPEED, MAX_ZOOM, MIN_SPEED, MIN_ZOOM, Settings};
 use serde_json::{Value, json};
@@ -40,7 +41,7 @@ pub struct Shown<'a> {
 }
 
 /// Shown in the title, so a player sees which file is running; `mod.toml` has the same.
-const VERSION: &str = "2.1.1";
+const VERSION: &str = "2.2.0";
 
 const WIDTH: f64 = 300.0;
 const ROW: f64 = 16.0;
@@ -97,7 +98,7 @@ enum Item {
 use End::{High, Low, None as Plain};
 use Item::{Gap, Key, Order, Slider, Switch};
 
-const PAGES: [(&str, &[Item]); 5] = [
+const PAGES: [(&str, &[Item]); 6] = [
     (
         "Leistung",
         &[
@@ -301,6 +302,35 @@ const PAGES: [(&str, &[Item]); 5] = [
                 "",
                 Plain,
             ),
+        ],
+    ),
+    (
+        "Chat",
+        &[
+            Switch("chat", "Erweiterter Chat", |s| &mut s.chat.on),
+            Switch("chat_glass", "Glas-Design im Chat", |s| &mut s.chat.glass),
+            Gap,
+            Slider(
+                "chat_rows",
+                "Gespeicherte Zeilen",
+                |s| &mut s.chat.rows,
+                [MIN_ROWS, MAX_ROWS, 100.0],
+                "",
+                Plain,
+            ),
+            Switch("chat_keep", "Bei Serverwechsel behalten", |s| {
+                &mut s.chat.keep
+            }),
+            Switch("chat_time", "Uhrzeit anzeigen", |s| &mut s.chat.time),
+            Switch("chat_seconds", "Uhrzeit mit Sekunden", |s| {
+                &mut s.chat.seconds
+            }),
+            Switch("chat_combine", "Gleiche Nachrichten zählen", |s| {
+                &mut s.chat.combine
+            }),
+            Switch("chat_anywhere", "Auch ältere zusammenfassen", |s| {
+                &mut s.chat.anywhere
+            }),
         ],
     ),
     (

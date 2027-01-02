@@ -19,19 +19,63 @@
   "java_chat_content": {
     "type": "panel",
     "controls": [
+      // With `$cinnabar_chat_glass` the history and input line lie on panes, whose texture the
+      // glass look replaces with rounded glass, rather than on a box per row.
       {
-        "messages_panel@chat.messages_scrolling_panel": {
-          "$history_anchor": "bottom_left",
+        "history_glass": {
+          "type": "image",
+          "ignored": "(not $cinnabar_chat_glass)",
+          "texture": "textures/ui/dialog_background_opaque",
+          "keep_ratio": false,
+          "$glass_anchor": "bottom_left",
           "$cinnabar_hotbar_lift": 0,
-          // The view reaches 1 px below the HUD's rows, over the list's spare last pixel.
-          "$history_offset": [ 0, "(($cinnabar_chat_history_bottom + $cinnabar_hotbar_lift) + 1)" ],
+          "$glass_offset": [ 2, "(($cinnabar_chat_history_bottom + $cinnabar_hotbar_lift) + 5)" ],
           "variables": [{
             "requires": "$cinnabar_bedrock_hotbar",
             "$cinnabar_hotbar_lift": "$cinnabar_bedrock_hotbar_lift"
           }, {
             "requires": "$cinnabar_chat_top",
+            "$glass_anchor": "top_left",
+            "$glass_offset": [ 2, 2 ]
+          }],
+          "size": [ "($cinnabar_chat_width + 4)", 189 ],
+          "max_size": [ "100% - 4px", "50% + 9px" ],
+          "anchor_from": "$glass_anchor",
+          "anchor_to": "$glass_anchor",
+          "offset": "$glass_offset"
+        }
+      },
+      {
+        "input_glass": {
+          "type": "image",
+          "ignored": "(not $cinnabar_chat_glass)",
+          "texture": "textures/ui/dialog_background_opaque",
+          "keep_ratio": false,
+          "size": [ "100% - 4px", 14 ],
+          "anchor_from": "bottom_left",
+          "anchor_to": "bottom_left",
+          "offset": [ 2, -1 ]
+        }
+      },
+      {
+        "messages_panel@chat.messages_scrolling_panel": {
+          "$history_anchor": "bottom_left",
+          "$cinnabar_hotbar_lift": 0,
+          // The view reaches 1 px below the HUD's rows, over the list's spare last pixel.
+          "$history_inset": 0,
+          "$history_top": 0,
+          "$history_offset": [ "$history_inset", "(($cinnabar_chat_history_bottom + $cinnabar_hotbar_lift) + 1)" ],
+          "variables": [{
+            "requires": "$cinnabar_chat_glass",
+            "$history_inset": 4,
+            "$history_top": 6
+          }, {
+            "requires": "$cinnabar_bedrock_hotbar",
+            "$cinnabar_hotbar_lift": "$cinnabar_bedrock_hotbar_lift"
+          }, {
+            "requires": "$cinnabar_chat_top",
             "$history_anchor": "top_left",
-            "$history_offset": [ 0, 0 ]
+            "$history_offset": [ "$history_inset", "$history_top" ]
           }],
           "size": [ "$cinnabar_chat_width", 181 ],
           "max_size": [ "100%", "50% + 1px" ],
@@ -48,9 +92,20 @@
           "type": "button",
           "anchor_from": "bottom_left",
           "anchor_to": "bottom_left",
-          "offset": [ 2, -2 ],
+          "$button_offset": [ 2, -2 ],
+          "offset": "$button_offset",
           "size": [ 12, 12 ],
           "layer": 3,
+          "$hover_texture": "textures/ui/White",
+          "$hover_alpha": 0.25,
+          "$pressed_alpha": 0.4,
+          "variables": [{
+            "requires": "$cinnabar_chat_glass",
+            "$button_offset": [ 6, -2 ],
+            "$hover_texture": "textures/ui/button_borderless_lighthover",
+            "$hover_alpha": 1,
+            "$pressed_alpha": 1
+          }],
           "default_control": "default",
           "hover_control": "hover",
           "pressed_control": "pressed",
@@ -70,6 +125,7 @@
                   {
                     "bg": {
                       "type": "image",
+                      "ignored": "$cinnabar_chat_glass",
                       "texture": "textures/ui/Black",
                       "alpha": 0.5019607843137255,
                       "size": [ "100%", "100%" ]
@@ -94,8 +150,9 @@
                   {
                     "bg": {
                       "type": "image",
-                      "texture": "textures/ui/White",
-                      "alpha": 0.25,
+                      "texture": "$hover_texture",
+                      "keep_ratio": false,
+                      "alpha": "$hover_alpha",
                       "size": [ "100%", "100%" ]
                     }
                   },
@@ -118,8 +175,9 @@
                   {
                     "bg": {
                       "type": "image",
-                      "texture": "textures/ui/White",
-                      "alpha": 0.4,
+                      "texture": "$hover_texture",
+                      "keep_ratio": false,
+                      "alpha": "$pressed_alpha",
                       "size": [ "100%", "100%" ]
                     }
                   },
@@ -142,8 +200,15 @@
           "type": "panel",
           "anchor_from": "bottom_left",
           "anchor_to": "bottom_left",
-          "offset": [ 16, -2 ],
-          "size": [ "100% - 18px", 12 ],
+          "$input_offset": [ 16, -2 ],
+          "$input_size": [ "100% - 18px", 12 ],
+          "variables": [{
+            "requires": "$cinnabar_chat_glass",
+            "$input_offset": [ 20, -2 ],
+            "$input_size": [ "100% - 28px", 12 ]
+          }],
+          "offset": "$input_offset",
+          "size": "$input_size",
           "max_size": [ "100%", "100%" ],
           "layer": 2,
           "clips_children": true,
@@ -151,6 +216,7 @@
             {
               "background": {
                 "type": "image",
+                "ignored": "$cinnabar_chat_glass",
                 "texture": "textures/ui/Black",
                 // Fixed input background: alpha 128/255.
                 "alpha": 0.5019607843137255,
@@ -331,7 +397,7 @@
         "value": [
           { "background": {
             "type": "image",
-            "ignored": "$cinnabar_chat_input_bedrock",
+            "ignored": "($cinnabar_chat_input_bedrock or $cinnabar_chat_glass)",
             "texture": "textures/ui/Black",
             "alpha": "$chat_background_opacity",
             "bindings": [ { "binding_name": "#chat_background_opacity", "binding_name_override": "#alpha" } ],

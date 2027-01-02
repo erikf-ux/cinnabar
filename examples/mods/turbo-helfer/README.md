@@ -69,6 +69,18 @@ Klicks und Slots bleiben, wo sie sind. Symbole, Pfeile und Bilder, die ein Serve
 Menüs malt, bleiben unverändert. Die Unschärfe kostet etwas Grafikleistung, aber nur, solange ein
 Inventar offen ist.
 
+## Chat
+
+Der geöffnete Chat liegt auf denselben Glasflächen wie das Inventar, immer in Dunkel, weil
+Chattexte hell sind. Dazu kommt ein langer Verlauf (100 bis 10.000 Zeilen), der bei Server- und
+Dimensionswechsel und bei Verbindungsabbrüchen bleibt; eine Linie mit dem Namen des Servers trennt
+die Abschnitte. F3 + D leert ihn, und nach einem Neustart des Spiels ist er leer.
+
+Vor jeder Nachricht steht ihre Uhrzeit. Gleiche Nachrichten werden in einer Zeile gezählt, etwa
+`[14:32:05] Willkommen! [x5]` mit der Uhrzeit der letzten. Farben, unsichtbare Zeichen und
+Leerzeichen zählen dabei nicht, private Nachrichten bleiben immer einzeln. Alles lässt sich auf der
+Seite Chat im Menü einstellen.
+
 Im Menü stehen auch die Helligkeit von Fullbright (0 bis 1500 %), die Zoomstärke, das Tempo beim
 Sortieren (2 bis 39 Klicks je Sekunde oder so schnell es geht) und die Tasten. Das Tempo gilt für
 die Knöpfe, nicht für Mausrad und Wischen. Bei Touch-Steuerung gibt es links die Knöpfe „Menü“ und
@@ -80,7 +92,7 @@ beste Material in den Slot. Fehlt ein Baublock, ein Essen oder ein Bogen ganz, s
 anderer Baublock, anderes Essen oder die Armbrust ein. Verzauberungen kennt die Mod nicht.
 
 Ein zweiter Klick auf einen Knopf bricht laufendes Sortieren ab. Die Mod braucht eine
-Cinnabar-Version mit `screen.set-glass`, `performance.set-options`,
+Cinnabar-Version mit `screen.set-glass`, `screen.set-chat`, `performance.set-options`,
 `inventory.press-slot` und `environment.set-gamma`.
 
 ## Umsteigen vom Inventar-Helfer

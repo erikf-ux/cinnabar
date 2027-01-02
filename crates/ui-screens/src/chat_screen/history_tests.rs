@@ -18,7 +18,7 @@ impl RemoteSource for Offline {
 }
 
 /// Anonymous scroll roles and wrapped labels exercise layout without installed game assets.
-fn engine() -> FormEngine {
+pub(super) fn engine() -> FormEngine {
     let bytes = encode_ui_catalog(
         [1; 32],
         &[UiAtlasPage {
@@ -152,7 +152,7 @@ fn the_link_dialog_paints_the_exact_address_open_will_launch() {
 }
 
 /// Append a row whose receive FIFO deliberately matches other local notifications.
-fn append(store: &mut ui::ChatStore, text: &str) {
+pub(super) fn append(store: &mut ui::ChatStore, text: &str) {
     store.push_local(ui::ChatMessage {
         display_text: None,
         fifo_sequence: 0,
@@ -169,6 +169,24 @@ fn paint(
     screen: &mut ChatScreen,
     engine: &FormEngine,
     store: &ui::ChatStore,
+) -> Vec<(String, f64)> {
+    paint_rows(screen, engine, store, false)
+}
+
+/// [`paint`] with the store's lasting history.
+pub(super) fn paint_log(
+    screen: &mut ChatScreen,
+    engine: &FormEngine,
+    store: &ui::ChatStore,
+) -> Vec<(String, f64)> {
+    paint_rows(screen, engine, store, true)
+}
+
+fn paint_rows(
+    screen: &mut ChatScreen,
+    engine: &FormEngine,
+    store: &ui::ChatStore,
+    log: bool,
 ) -> Vec<(String, f64)> {
     let font = fixture_font();
     let mut layouts = TextLayoutCache::new(32, 1024 * 1024);
@@ -197,6 +215,7 @@ fn paint(
                 editor: &editor,
                 messages: store.messages(),
                 first_message_id: store.observed_rows().next().map_or(0, |(id, _)| id),
+                log: log.then(|| store.log()),
                 suggestions: &[],
                 usage: None,
                 selected_suggestion: None,

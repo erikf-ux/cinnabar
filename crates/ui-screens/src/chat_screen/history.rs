@@ -1,6 +1,6 @@
 //! Preserve a retained message's screen position when the history factory changes.
 
-use super::*;
+use super::{window::Line, *};
 use json_ui::{Draw, DrawNode, FormRender, LayoutEnv};
 
 pub(super) struct Anchor {
@@ -130,25 +130,33 @@ fn label_y(node: &json_ui::LaidOut<'_>, key: &str) -> Option<f64> {
 
 type Style = (json_ui::ChatText, f64, [usize; 3]);
 
-/// The last visible slice, keyed by stable message id and exact source content.
+/// The bound rows, keyed by stable message id and exact source content.
 #[derive(Default)]
 pub(super) struct Rows {
     pub(super) completions: super::Completions,
     style: Option<Style>,
-    first: u64,
-    messages: Vec<ui::ChatMessage>,
+    lines: Vec<Line>,
     items: Arc<[Arc<FactoryItem>]>,
     #[cfg(test)]
     pub(super) rebuilt: usize,
 }
 
 impl Rows {
-    /// Reuse overlapping rows as the oldest messages leave the factory.
+    /// The first and last bound identity, which change whenever rows enter or leave.
+    pub(super) fn span(&self) -> Option<(u64, u64)> {
+        Some((self.lines.first()?.id(), self.lines.last()?.id()))
+    }
+
+    #[cfg(test)]
+    pub(super) fn bound(&self) -> usize {
+        self.lines.len()
+    }
+
+    /// Reuse overlapping rows as others enter and leave the factory.
     pub(super) fn bind(
         &mut self,
         data: &mut DataSource,
-        input: &ChatInput<'_>,
-        hidden: bool,
+        lines: Vec<Line>,
         style: Style,
         translate: &dyn Fn(&str) -> Option<Arc<str>>,
     ) {
@@ -156,25 +164,16 @@ impl Rows {
         {
             self.rebuilt = 0;
         }
-        let start = input
-            .messages
-            .len()
-            .saturating_sub(if hidden { 0 } else { MAX_MESSAGES });
-        let first = input.first_message_id.saturating_add(start as u64);
-        let messages = input.messages.iter().skip(start);
         let styled = self.style == Some(style);
-        if !styled || first != self.first || !messages.clone().eq(self.messages.iter()) {
+        if !styled || lines != self.lines {
             let (chat_text, opacity, _) = style;
-            let items = messages
-                .clone()
-                .enumerate()
-                .map(|(index, line)| {
-                    let id = first + index as u64;
+            let items = lines
+                .iter()
+                .map(|line| {
+                    let id = line.id();
                     if styled
-                        && let Some(previous) = id
-                            .checked_sub(self.first)
-                            .and_then(|i| usize::try_from(i).ok())
-                        && self.messages.get(previous) == Some(line)
+                        && let Ok(previous) = self.lines.binary_search_by_key(&id, Line::id)
+                        && self.lines[previous] == *line
                     {
                         return Arc::clone(&self.items[previous]);
                     }
@@ -182,12 +181,18 @@ impl Rows {
                     {
                         self.rebuilt += 1;
                     }
-                    let text = original_chat_line(line, translate);
+                    let message = line.message();
+                    let text = original_chat_line(message, translate);
+                    let shown = message.display_text.as_deref().unwrap_or(&text);
+                    let shown = match line.decorate(shown) {
+                        std::borrow::Cow::Borrowed(_) => message.display_text.clone(),
+                        std::borrow::Cow::Owned(line) => Some(Arc::from(line)),
+                    };
                     Arc::new(
                         FactoryItem::new("chat_screen_messages", 0.0)
                             .named(format!("{MESSAGE_ROW_PREFIX}{id}"))
                             .value("#text", Scalar::Text(text.into_owned()))
-                            .display_text(line.display_text.clone())
+                            .display_text(shown)
                             .var("chat_font_type", Value::from("default"))
                             .var("chat_font_scale_factor", Value::from(chat_text.font_scale))
                             .var("chat_line_spacing", Value::from(chat_text.line_spacing))
@@ -196,9 +201,7 @@ impl Rows {
                 })
                 .collect();
             self.items = items;
-            self.messages.clear();
-            self.messages.extend(messages.cloned());
-            self.first = first;
+            self.lines = lines;
             self.style = Some(style);
         }
         data.set_shared_factory("messages_factory", Arc::clone(&self.items));

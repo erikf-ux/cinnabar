@@ -82,7 +82,10 @@ pub fn frame_reuse_carrier() -> Arc<RuntimeUiAssets> {
 }
 
 /// Encodes `documents`, sorted by path as the format requires, with the index that lists them.
-fn carrier(documents: &[(&str, &str)], textures: &[UiTexturePlacement]) -> Arc<RuntimeUiAssets> {
+pub(crate) fn carrier(
+    documents: &[(&str, &str)],
+    textures: &[UiTexturePlacement],
+) -> Arc<RuntimeUiAssets> {
     let paths: Vec<_> = documents.iter().map(|(path, _)| *path).collect();
     let index = serde_json::json!({ "ui_defs": paths }).to_string();
     let files: Vec<_> = [

@@ -147,6 +147,7 @@ fn check_message_tooltip(expected_caption: &str, color: i32) {
                         editor: &editor,
                         messages: &messages,
                         first_message_id: 1,
+                        log: None,
                         suggestions: &[],
                         usage: None,
                         selected_suggestion: None,

@@ -378,6 +378,7 @@ fn simultaneous_mod_modal_and_server_pages_all_publish_without_an_artwork_change
         view: Some(&template),
         focus: None,
         glass: None,
+        chat_glass: None,
         data: &modal,
     }));
     let container = EngineFrame {

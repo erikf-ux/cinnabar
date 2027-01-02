@@ -53,6 +53,7 @@ pub(super) enum ScreenWrite {
     Text(String, String),
     Focus(String),
     Glass(Option<ContainerGlass>),
+    Chat(Option<crate::screens::ModChat>),
 }
 
 impl ScreenWrite {
@@ -78,6 +79,7 @@ impl ScreenWrite {
             }
             Self::Focus(control) => screens.focus = Some((revision, control)),
             Self::Glass(glass) => screens.glass = glass,
+            Self::Chat(chat) => screens.chat = chat,
         }
         screens.data.revision = revision;
         Ok(())

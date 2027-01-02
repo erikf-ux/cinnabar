@@ -76,7 +76,7 @@ pub use runtime::legacy_input::{
 pub use runtime::observations::FrameObservations;
 pub use runtime::performance;
 pub use runtime::player_mod::ScreenCells;
-pub use screens::{DataSource, KeyModifiers, LoadedPackage, ModEvent, ModScreens};
+pub use screens::{DataSource, KeyModifiers, LoadedPackage, ModChat, ModEvent, ModScreens};
 
 pub use runtime::cinnabar::extension::gameplay::{
     BlockPosition as GameplayBlockPosition, CameraPose as GameplayCameraPose,

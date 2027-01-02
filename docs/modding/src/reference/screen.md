@@ -134,6 +134,75 @@ record glass-style {
 
 Types: [`rgba`](render.md#type-rgba).
 
+<a id="type-chat-clock"></a>
+
+### `chat-clock`
+
+How much of a chat row's local time of day shows before it.
+
+```wit
+enum chat-clock {
+    off,
+    minutes,
+    seconds,
+}
+```
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `off` |  |  |
+| `minutes` |  |  |
+| `seconds` |  |  |
+
+<a id="type-chat-combine"></a>
+
+### `chat-combine`
+
+Which row a chat message with the same words joins, as a count behind it and with the
+time of the latest one: the row right before it, or any row, which then moves to the
+end. Style codes, invisible characters and spacing do not count as words. Private
+messages and lines without letters or digits never join.
+
+```wit
+enum chat-combine {
+    off,
+    consecutive,
+    all,
+}
+```
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `off` |  |  |
+| `consecutive` |  |  |
+| `all` |  |  |
+
+<a id="type-chat-style"></a>
+
+### `chat-style`
+
+A longer history for the client's chat.
+
+```wit
+record chat-style {
+    glass: option<glass-style>,
+    history: u32,
+    keep: bool,
+    clock: chat-clock,
+    combine: chat-combine,
+}
+```
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `glass` | `option<glass-style>` | The look of the open chat in the client's own chat layout; none keeps its dark boxes. |
+| `history` | `u32` | Rows kept, 100–10000. The oldest leave first, also beyond 8 MiB of text. |
+| `keep` | `bool` | Whether rows outlive leaving a server, until the chat is cleared or the client exits. |
+| `clock` | `chat-clock` |  |
+| `combine` | `chat-combine` |  |
+
+Types: [`chat-clock`](screen.md#type-chat-clock), [`chat-combine`](screen.md#type-chat-combine), [`glass-style`](screen.md#type-glass-style).
+
 ## Functions
 
 <a id="layout"></a>
@@ -185,6 +254,19 @@ presses and art the client does not know as a panel, slot, button or tab stay as
 are, and a server pack's replacements of those are covered too.
 
 Types: [`glass-style`](screen.md#type-glass-style).
+
+<a id="set-chat"></a>
+
+### `set-chat`
+
+```wit
+set-chat: func(style: option<chat-style>) -> result<_, string>;
+```
+
+Shows the client's chat in `style` while set; none restores its own. What mods observe
+of the chat, and its commands and links, stay as they are.
+
+Types: [`chat-style`](screen.md#type-chat-style).
 
 <a id="open-view"></a>
 

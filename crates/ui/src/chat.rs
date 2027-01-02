@@ -3,6 +3,7 @@ use std::{collections::VecDeque, sync::Arc};
 use crate::{TextLayout, visual_caret_step, visual_selection_edge};
 
 mod edit_keys;
+pub mod log;
 mod send_queue;
 
 pub use send_queue::{
@@ -719,15 +720,29 @@ pub struct ChatStore {
     retained_bytes: usize,
     last_sequence: Option<u64>,
     last_row_sequence: u64,
+    log: log::ChatLog,
 }
 
 impl ChatStore {
-    /// Starts an empty receive store while keeping observed row identities monotonic.
+    /// Starts an empty receive store while keeping observed row identities monotonic and the log
+    /// that outlives sessions.
     pub fn next_session(&self) -> Self {
+        let mut log = self.log.clone();
+        log.end_session();
         Self {
             last_row_sequence: self.last_row_sequence,
+            log,
             ..Self::default()
         }
+    }
+
+    /// The lasting history the chat may show in place of [`Self::messages`].
+    pub const fn log(&self) -> &log::ChatLog {
+        &self.log
+    }
+
+    pub const fn log_mut(&mut self) -> &mut log::ChatLog {
+        &mut self.log
     }
 
     pub fn messages(&self) -> &VecDeque<ChatMessage> {
@@ -756,6 +771,7 @@ impl ChatStore {
     }
 
     pub fn clear(&mut self) {
+        self.log.clear();
         self.messages.clear();
         self.retained_bytes = 0;
         self.last_sequence = None;
@@ -763,6 +779,7 @@ impl ChatStore {
 
     /// Clears displayed history while preserving the last accepted server sequence.
     pub fn clear_messages(&mut self) {
+        self.log.clear();
         self.messages.clear();
         self.retained_bytes = 0;
     }
@@ -809,6 +826,7 @@ impl ChatStore {
         }
         self.retained_bytes += message_bytes;
         self.last_row_sequence = next_row_sequence;
+        self.log.push(&message);
         self.messages.push_back(message);
         ChatApplyResult::Applied { evicted }
     }
@@ -852,6 +870,9 @@ impl ChatStore {
         self.retained_bytes += message_bytes;
         self.last_sequence = Some(sequence);
         self.last_row_sequence = next_row_sequence;
+        for message in &messages {
+            self.log.push(message);
+        }
         self.messages.extend(messages);
         ChatApplyResult::Applied { evicted }
     }
