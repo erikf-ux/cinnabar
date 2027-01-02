@@ -1684,6 +1684,61 @@ interface touch {
     read-presses: func() -> result<list<string>, string>;
 }
 
+/// What the client leaves out of this player's own picture to run faster, and video settings held
+/// meanwhile. Nothing here changes what can be hit or collided with, and only particles left out
+/// by their count take the sounds they start with them. The server sees only the requested render
+/// distance. The saved settings stay as they are, and a setting the player changes in the menu
+/// wins until the mod asks for another value or the game starts again. The earliest mod with
+/// options owns all of them. Limits are the constants in `mod_api::performance`.
+/// Grants: `performance`.
+interface performance {
+    /// Visuals left out while listed.
+    flags omissions {
+        anti-aliasing, motion-blur, smooth-lighting, transparent-leaves, clouds, dynamic-lights,
+        other-cosmetics, actor-shadows, break-particles, precipitation,
+    }
+    /// Helpers kept on while listed: terrain and actors behind walls are skipped, the resolution
+    /// drops while the GPU is overloaded, cached terrain past the render distance is drawn in
+    /// less detail, and fewer decoded sounds stay in memory.
+    flags helpers { occlusion-culling, dynamic-resolution, far-terrain, small-sound-cache }
+    /// None keeps the player's setting or the usual value. Only the render distance can exceed
+    /// the player's setting.
+    record options {
+        omit: omissions,
+        keep: helpers,
+        /// Requested chunks, 5–96.
+        render-distance: option<u32>,
+        /// World resolution in percent of the window's, 25–100.
+        resolution: option<u32>,
+        /// Distance of actors other than players in percent, 50–100.
+        entity-distance: option<u32>,
+        /// Other players drawn, nearest first, and their distance in blocks. Neither applies
+        /// while a mod may outline actors.
+        players: option<u32>,
+        player-distance: option<u32>,
+        /// Animals and monsters drawn, nearest first; not while a mod may outline actors.
+        /// Vehicles, projectiles and orbs always draw.
+        mobs: option<u32>,
+        /// Dropped items drawn, nearest first.
+        dropped-items: option<u32>,
+        /// Distance of chests, signs, heads, banners, item frames and the like in blocks.
+        /// Beds, beacons and portals keep theirs.
+        block-entity-distance: option<u32>,
+        /// Distance of name tags in blocks.
+        name-tag-distance: option<u32>,
+        /// Share of an effect's usual particles in percent.
+        particle-share: option<u32>,
+        /// Particles alive at once, and their distance in blocks.
+        particles: option<u32>,
+        particle-distance: option<u32>,
+        /// Frames per second while another window has the focus, 20–240.
+        background-frame-rate: option<u32>,
+    }
+    /// Replaces this mod's retained options; none restores everything. Committed after a
+    /// successful callback and kept across worlds; quarantine, unload and revocation end them.
+    set-options: func(options: option<options>) -> result<_, string>;
+}
+
 /// Experimental developer contract; no WASI or ambient operating-system access.
 world extension {
     import cinnabar:world-draw/masks@0.2.0;
@@ -1701,6 +1756,7 @@ world extension {
     import presentation;
     import input;
     import touch;
+    import performance;
     import environment;
     import gameplay;
     import events;

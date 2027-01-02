@@ -16,6 +16,8 @@ use render_model::{
 pub(crate) struct DroppedItemFrame<'a> {
     pub(crate) partial_tick: f32,
     pub(crate) entity_distance: render_api::EntityDistance,
+    /// Dropped items drawn, nearest first.
+    pub(crate) limit: Option<u16>,
     pub(crate) fishing_line_anchors:
         &'a [crate::actor_publication::fishing_line::FishingLineAnchor],
     /// Blocks actors carry this frame, drawn with the world's block models.
@@ -61,12 +63,14 @@ pub(super) fn apply_item_scales(
     }
 }
 
-/// Drops items past the Entity Distance setting from this frame. Run after
+/// Drops items past the Entity Distance setting from this frame, then all but the nearest `limit`.
+/// `dropped` keeps the order the world lists it in: nearest first, then by runtime id. Run after
 /// [`retain_lifetimes`], so a hidden item keeps its captured spawn pose.
-pub(super) fn retain_near(
+pub(crate) fn retain_near(
     dropped: &mut Vec<DroppedItemView>,
     view: Option<ActorCullView>,
     distance: render_api::EntityDistance,
+    limit: Option<u16>,
 ) {
     if let Some(view) = view.filter(|_| !distance.is_full()) {
         let camera = view.camera_position.to_array();
@@ -74,6 +78,7 @@ pub(super) fn retain_near(
             crate::presentation::actors::within_entity_distance(item.position, camera, distance)
         });
     }
+    dropped.truncate(render_api::DrawLimits::count(limit, dropped.len()));
 }
 
 /// Placed items whose holder the block-entity scene culled. That scene updates after item

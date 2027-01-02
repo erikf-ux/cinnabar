@@ -414,6 +414,8 @@ fn session_overrides_apply_in_memory_but_are_never_saved() {
     menu.set_session_option(SettingId::HideHud, Some(1));
     menu.set_session_option(SettingId::HideHand, Some(1));
     assert_eq!(menu.settings_snapshot().0.value(SettingId::HideHud), 1);
+    assert_eq!(menu.overridden_option(SettingId::HideHud), Some(0));
+    assert_eq!(menu.overridden_option(SettingId::MainVolume), None);
     // A real edit elsewhere saves the file without the overrides.
     menu.set_option(index("main_volume") as u16, 30);
     menu.sync_user_settings(None);

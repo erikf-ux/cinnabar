@@ -74,6 +74,7 @@ fn route(system: &mut ParticleSystem, stream: &WorldStream, runtime_id: u64) {
         stream,
         mode: NetworkIdMode::Sequential,
         icons: None,
+        break_particles: true,
     };
     route_notice(
         system,

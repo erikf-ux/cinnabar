@@ -1,49 +1,32 @@
-//! Inventar-Helfer: sorts the inventory and chests, rebuilds saved layouts with one click,
-//! moves items with the wheel and by dragging, zooms and lights up the dark. A menu switches
-//! each of them.
-//!
-//! Every change to the inventory is a click the game checks like the player's own. What to
-//! click is worked out in [`arrange`] and [`job`]; this file connects them to the game.
+//! Connects the features to the game: one frame, click or screen change at a time.
 
-pub mod arrange;
-pub mod buttons;
-pub mod job;
-pub mod menu;
-pub mod model;
-pub mod presets;
-pub mod sorts;
-#[cfg(test)]
-mod testing;
-pub mod zoom;
-
-use buttons::{Button, Page, Row, Tone};
-use job::{Job, Progress, Work};
-use menu::{Bind, Outcome};
-use mod_api::{
-    PlayerMod,
-    player_mod::{
-        ScreenLayout, Stack as HoveredStack,
-        cinnabar::{
-            extension::{
-                budget, camera, environment, input, inventory, panel, screen, server_policy,
-                settings as file, touch,
-            },
-            server_experience::ui::Value,
-            session::items,
+use crate::buttons::{self, Button, Page, Row, Tone};
+use crate::job::{self, Job, Progress, Work};
+use crate::menu::{self, Bind, Outcome, Shown};
+use crate::model::{Key, Press, Slot, Stack, View};
+use crate::presets::{self, MAX_PRESETS, MAX_SPEED, Preset, Settings, SortBy};
+use crate::zoom::Zoom;
+use mod_api::player_mod::{
+    ScreenLayout,
+    cinnabar::{
+        extension::{
+            budget, camera, environment, input, inventory, panel, performance, screen,
+            server_policy, settings as file, touch,
         },
+        server_experience::ui::Value,
+        session::items,
     },
 };
-use model::{Key, Press, Slot, Stack, View};
-use presets::{MAX_PRESETS, MAX_SPEED, Preset, Settings, SortBy};
 use std::{cell::RefCell, collections::BTreeMap};
-use zoom::Zoom;
 
-mod declared {
+pub mod declared {
     experience_sdk::include_declarations!();
 }
 
 /// Seconds a message stays below the buttons.
 const MESSAGE_SECONDS: f64 = 4.0;
+/// How long the menu's controls rest before their values are saved and applied.
+const SETTLE_SECONDS: f32 = 0.4;
 /// Items one turn of the wheel moves at most.
 const MAX_WHEEL_ITEMS: f32 = 8.0;
 /// The column's widest and narrowest useful width, and what it keeps from the inventory.
@@ -58,8 +41,8 @@ const GAP_FRAMES: u32 = 3;
 const LEARN_FUEL: u64 = 600_000;
 
 /// The touch buttons, by the names their places are saved under.
-const MENU_BUTTON: &str = "inventar_helfer-menu";
-const ZOOM_BUTTON: &str = "inventar_helfer-zoom";
+const MENU_BUTTON: &str = "turbo_helfer-menu";
+const ZOOM_BUTTON: &str = "turbo_helfer-zoom";
 
 /// Sorts by the game's own names and creative categories.
 #[derive(Default)]
@@ -111,7 +94,7 @@ impl Names {
     }
 }
 
-impl arrange::Order for Names {
+impl crate::arrange::Order for Names {
     fn rank(&self, key: &Key, total: u32) -> (u32, String) {
         let (category, group, name) = self.of(key);
         match self.sort_by {
@@ -123,8 +106,8 @@ impl arrange::Order for Names {
 }
 
 #[derive(Default)]
-struct Helper {
-    settings: Settings,
+pub struct Helper {
+    pub settings: Settings,
     names: Names,
     /// Whether a container screen is up, and whether it was drawn with a chest.
     open: bool,
@@ -132,7 +115,7 @@ struct Helper {
     /// The width the buttons have beside it.
     width: f64,
     page: Page,
-    rows: Vec<Button>,
+    pub rows: Vec<Button>,
     /// A button or key waiting for the next frame, which has the time to answer it.
     asked: Option<Button>,
     job: Option<Job>,
@@ -151,8 +134,15 @@ struct Helper {
     lit: bool,
     /// The key the open menu waits for.
     capture: Option<Bind>,
-    /// The menu changed settings that are not in the file yet.
-    unsaved: bool,
+    /// Since when the menu's changes wait for the file and the game, in seconds. Each slider step
+    /// starts the wait again, so a drag neither asks the server for every render distance on its
+    /// way nor rebuilds the terrain for each.
+    unsaved: Option<f32>,
+    /// The page the menu shows.
+    menu_page: usize,
+    fps: Fps,
+    /// The player left the performance permission off.
+    boost_refused: bool,
     policy: u64,
     zoom_denied: bool,
     light_denied: bool,
@@ -160,11 +150,33 @@ struct Helper {
     light_refused: bool,
 }
 
+/// Frames counted over the last full second.
+#[derive(Default)]
+struct Fps {
+    frames: u32,
+    seconds: f32,
+    shown: Option<u32>,
+}
+
+impl Fps {
+    /// Counts one frame; whether a new number is there.
+    fn count(&mut self, seconds: f32) -> bool {
+        self.frames += 1;
+        self.seconds += seconds;
+        if self.seconds < 1.0 {
+            return false;
+        }
+        self.shown = Some((self.frames as f32 / self.seconds).round() as u32);
+        (self.frames, self.seconds) = (0, 0.0);
+        true
+    }
+}
+
 thread_local! {
     static HELPER: RefCell<Helper> = RefCell::default();
 }
 
-fn helper(act: impl FnOnce(&mut Helper)) {
+pub fn helper(act: impl FnOnce(&mut Helper)) {
     HELPER.with_borrow_mut(act);
 }
 
@@ -214,12 +226,12 @@ fn press(at: Slot, how: Press) -> bool {
     inventory::press_slot(at, how).is_ok()
 }
 
-fn set(name: &str, value: Value) {
+pub fn set(name: &str, value: Value) {
     let _ = screen::set_value(name, &value);
 }
 
 impl Helper {
-    fn frame(&mut self) {
+    pub fn frame(&mut self) {
         self.controls_frame();
         if self
             .message_until
@@ -254,13 +266,17 @@ impl Helper {
         let tapped = |id: &str| taps.iter().any(|tap| tap == id);
         let playing = controls.focused && controls.gameplay;
         let pressed = |key: &str| controls.keys_pressed.iter().any(|pressed| pressed == key);
-        // A slider being dragged changes every frame; the file waits until it rests.
-        if self.unsaved && controls.events.is_empty() {
-            self.unsaved = false;
-            self.save();
+        if let Some(waited) = &mut self.unsaved {
+            *waited += controls.seconds;
+            if *waited >= SETTLE_SECONDS || !controls.panel_open {
+                self.unsaved = None;
+                self.save();
+                self.boost();
+            }
         }
+        let counted = self.fps.count(controls.seconds);
         if controls.panel_open {
-            self.menu_frame(&controls);
+            self.menu_frame(&controls, counted);
         } else {
             self.capture = None;
             if playing && (pressed(&self.settings.key_menu) || tapped(MENU_BUTTON)) {
@@ -312,6 +328,12 @@ impl Helper {
         self.light_denied = denied("fullbright") || denied("gamma");
     }
 
+    /// Asks the game to leave out what the player chose, or nothing. The game keeps it.
+    pub fn boost(&mut self) {
+        let options = self.settings.boost.options();
+        self.boost_refused = performance::set_options(options).is_err() && options.is_some();
+    }
+
     /// Shows the chosen brightness, or gives the game's own back once.
     fn light(&mut self) {
         let wanted = self.settings.light && !self.light_denied;
@@ -326,8 +348,10 @@ impl Helper {
     }
 
     /// Answers the open menu's clicks and the key it waits for.
-    fn menu_frame(&mut self, controls: &input::Controls) {
+    /// `counted` tells that there is a new frame rate to show.
+    fn menu_frame(&mut self, controls: &input::Controls, counted: bool) {
         let mut changed = false;
+        let mut redraw = counted;
         if let Some(bind) = self.capture
             && let Some(key) = controls
                 .keys_pressed
@@ -351,14 +375,21 @@ impl Helper {
                 }
                 Outcome::Capture(bind) => {
                     self.capture = Some(bind);
-                    self.show_menu();
+                    redraw = true;
+                }
+                Outcome::Page(page) => {
+                    self.capture = None;
+                    self.menu_page = page;
+                    redraw = true;
                 }
                 Outcome::Nothing => {}
             }
         }
         if changed {
-            self.unsaved = true;
+            self.unsaved = Some(0.0);
             self.offer();
+        }
+        if changed || redraw {
             self.show_menu();
         }
     }
@@ -366,6 +397,8 @@ impl Helper {
     fn show_menu(&mut self) {
         let note = if self.capture.is_some() {
             "Neue Taste drücken, Esc bricht ab"
+        } else if self.boost_refused {
+            "Leistung braucht ihr Recht: Settings, Mods"
         } else if self.light_denied {
             "Dieser Server erlaubt kein Fullbright"
         } else if self.zoom_denied {
@@ -375,11 +408,20 @@ impl Helper {
         } else {
             "Esc schließt das Menü"
         };
-        let _ = panel::update_content(&menu::update(&self.settings, self.capture, note));
+        let _ = panel::update_content(&menu::update(&self.settings, self.shown(note)));
+    }
+
+    pub fn shown<'a>(&self, note: &'a str) -> Shown<'a> {
+        Shown {
+            page: self.menu_page,
+            capture: self.capture,
+            note,
+            fps: self.fps.shown,
+        }
     }
 
     /// Puts up the buttons and claims that belong to the switched-on features.
-    fn offer(&mut self) {
+    pub fn offer(&mut self) {
         let overlay = self
             .settings
             .buttons
@@ -575,7 +617,7 @@ impl Helper {
     }
 
     /// A click on a button: menus answer at once, the rest in the next frame.
-    fn click(&mut self, button: Button) {
+    pub fn click(&mut self, button: Button) {
         match button {
             Button::SortBy => {
                 self.settings.sort_by = self.settings.sort_by.next();
@@ -607,7 +649,7 @@ impl Helper {
         self.draw();
     }
 
-    fn rename(&mut self, text: &str) {
+    pub fn rename(&mut self, text: &str) {
         let Page::Preset(index) = self.page else {
             return;
         };
@@ -627,7 +669,7 @@ impl Helper {
     }
 
     /// Follows the screen: where the column fits and which buttons it needs.
-    fn screen_changed(&mut self, layout: Option<ScreenLayout>) {
+    pub fn screen_changed(&mut self, layout: Option<ScreenLayout>) {
         let Some(layout) = layout else {
             self.open = false;
             self.stop();
@@ -645,7 +687,7 @@ impl Helper {
         self.draw();
     }
 
-    fn draw(&mut self) {
+    pub fn draw(&mut self) {
         let rows = buttons::rows(self.page, &self.settings, self.storage, self.width);
         self.rows = rows.iter().map(|row| row.button).collect();
         let json: Vec<_> = rows.iter().map(row_json).collect();
@@ -696,67 +738,3 @@ fn column(layout: &ScreenLayout) -> (f64, f64) {
         ((gui.x - MARGIN - width).max(0.0), width)
     }
 }
-
-struct InventarHelfer;
-
-impl PlayerMod for InventarHelfer {
-    fn init() {
-        helper(|helper| {
-            helper.settings =
-                file::load().map_or_else(|_| Settings::default(), |json| Settings::parse(&json));
-            helper.offer();
-            // The drawing is long; it goes over once, where there is time.
-            let _ = panel::set_content(&menu::content(&helper.settings));
-            set("#status", Value::Text(String::new()));
-            set("#status_visible", Value::Boolean(false));
-            helper.draw();
-        });
-    }
-
-    fn frame() {
-        helper(Helper::frame);
-    }
-
-    fn screen_changed(layout: Option<ScreenLayout>) {
-        helper(|helper| helper.screen_changed(layout));
-    }
-
-    fn action(id: String, row: Option<u32>) {
-        if id != declared::actions::BUTTON {
-            return;
-        }
-        helper(|helper| {
-            let button = row.and_then(|row| helper.rows.get(row as usize).copied());
-            if let Some(button) = button {
-                helper.click(button);
-            }
-        });
-    }
-
-    fn text_changed(control: String, text: String) {
-        if control == declared::actions::NAME {
-            helper(|helper| helper.rename(&text));
-        }
-    }
-
-    /// Sorts whichever side the pointer is on.
-    fn key(id: String, _hovered: Option<HoveredStack>, _row: Option<(String, u32)>) {
-        if id != declared::keys::SORT {
-            return;
-        }
-        let over_storage = inventory::read_container_pointer()
-            .ok()
-            .flatten()
-            .and_then(|pointer| pointer.slot)
-            .is_some_and(|slot| matches!(slot, inventory::ContainerSlot::Storage(_)));
-        helper(|helper| {
-            helper.click(if over_storage {
-                Button::SortStorage
-            } else {
-                Button::Sort
-            });
-        });
-    }
-}
-
-mod_api::export_player_mod!(InventarHelfer);

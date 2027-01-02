@@ -299,6 +299,9 @@ mod equipped_occlusion;
 #[path = "entity_distance_tests.rs"]
 mod entity_distance;
 
+#[path = "draw_limit_tests.rs"]
+mod draw_limits;
+
 #[path = "animation_lod_tests.rs"]
 mod animation_lod;
 
@@ -306,6 +309,7 @@ mod animation_lod;
 struct Caches {
     coverage: Vec<u64>,
     entity_distance: render_api::EntityDistance,
+    limits: bodies::BodyLimits,
     animation_lod: Option<actor_animation::AnimationLod>,
     occluded: bool,
     /// Opaque cells the production occlusion proof tests bounds against.
@@ -375,6 +379,7 @@ impl Caches {
                 coverage: &self.coverage,
                 camera_subject: None,
                 entity_distance: self.entity_distance,
+                limits: self.limits,
                 animation_lod: self.animation_lod,
                 poses: &mut self.poses,
                 java_poses: &mut self.java_poses,

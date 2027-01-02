@@ -539,6 +539,7 @@ impl AudioEngine {
             self.pending.clear();
             return;
         };
+        bank.set_save_memory(settings.save_memory);
         bank.poll_with_memory(settings.low_memory);
         let clock = self.clock;
         for start in std::mem::take(&mut self.pending) {

@@ -1,6 +1,6 @@
 //! Native effect/colour cached manual emission for falling foliage.
 
-use super::{MAX_LIVE_PARTICLES, ParticleSystem};
+use super::ParticleSystem;
 use crate::{
     def::Rate,
     emitter::{Outputs, SpawnRequest},
@@ -51,7 +51,8 @@ impl ParticleSystem {
         let distance_sq: f32 = (0..3)
             .map(|axis| (position[axis] - self.camera[axis]).powi(2))
             .sum();
-        if distance_sq > super::MAX_SPAWN_DISTANCE.powi(2) {
+        let emission = self.limits.emission(&def, position, self.camera);
+        if distance_sq > super::MAX_SPAWN_DISTANCE.powi(2) || emission.is_none() {
             self.dropped_spawns += 1;
             return None;
         }
@@ -68,8 +69,9 @@ impl ParticleSystem {
             self.bookkeeping.bind_tinted(&mut self.emitters[index], key);
             index
         };
-        let live_budget = MAX_LIVE_PARTICLES.saturating_sub(self.live_particles());
+        let live_budget = self.limits.live().saturating_sub(self.live_particles());
         let emitter = &mut self.emitters[index];
+        emitter.emission = emission;
         let id = emitter.id;
         let mut output = Outputs::default();
         self.bookkeeping.edit(emitter, &mut self.atlas, |emitter| {

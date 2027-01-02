@@ -115,6 +115,34 @@ impl DrawBounds {
     }
 }
 
+/// How far `template` is drawn under the player's block-entity limit. Beams, portals, piston
+/// heads and beds keep the usual distance: from afar they are landmarks or the block itself.
+pub(super) fn reach_blocks(template: &Template, limit: Option<u16>) -> f32 {
+    let limited = match template {
+        Template::ItemFrame { .. }
+        | Template::FlowerPot { .. }
+        | Template::Campfire { .. }
+        | Template::Bell { .. }
+        | Template::Conduit { .. }
+        | Template::Chest(_)
+        | Template::Shulker(_)
+        | Template::Sign { .. }
+        | Template::EnchantTable => true,
+        Template::Static(kind) => matches!(
+            kind,
+            BlockEntityKind::Skull(_)
+                | BlockEntityKind::Banner(_)
+                | BlockEntityKind::Chalkboard(_)
+                | BlockEntityKind::Sign(_)
+                | BlockEntityKind::Lectern { .. }
+                | BlockEntityKind::DecoratedPot(_)
+                | BlockEntityKind::Statue(_)
+        ),
+        Template::Beacon { .. } | Template::PistonArm { .. } | Template::OverlayItems(_) => false,
+    };
+    render_api::DrawLimits::distance(limit.filter(|_| limited), super::SCAN_RADIUS_BLOCKS)
+}
+
 /// The bounds of `template` at `block` with the geometry `scene` has installed; `None` when it
 /// may draw anywhere.
 pub(super) fn bounds(

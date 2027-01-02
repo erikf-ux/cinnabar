@@ -230,6 +230,9 @@ grants! {
     /// Allows retained local fullbright lighting and brightness, without altering server light data.
     #[permission("Fullbright", false)]
     pub fullbright: bool,
+    /// Allows leaving out visuals and holding video settings to run faster.
+    #[permission("Performance", false)]
+    pub performance: bool,
     /// Allows observing and cancelling local sounds and requesting one-shot playback.
     #[permission("Sound", false)]
     pub audio: bool,

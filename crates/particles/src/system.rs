@@ -21,8 +21,11 @@ mod bookkeeping;
 mod cosmetic_tests;
 #[cfg(test)]
 mod event_tests;
+mod limits;
 
 use bookkeeping::Bookkeeping;
+pub(crate) use limits::Emission;
+pub use limits::ParticleLimits;
 
 /// Live particles across all emitters; the oldest are dropped past this.
 pub const MAX_LIVE_PARTICLES: usize = 8192;
@@ -62,10 +65,11 @@ pub struct ParticleSystem {
     next_id: u64,
     seed: u64,
     camera: [f32; 3],
+    pub(super) limits: ParticleLimits,
     boxes: Vec<[f32; 6]>,
     /// Reused draw-list building buffers.
     pub(super) draw_scratch: super::draw::DrawScratch,
-    /// Requests dropped for an unknown effect, distance or a full emitter table.
+    /// Requests dropped for an unknown effect, distance or the player's limits.
     pub dropped_spawns: u64,
     instance: Instance,
     /// Cumulative authored-event admission losses; work counts skipped roots, not their descendants.
@@ -147,7 +151,8 @@ impl ParticleSystem {
         self.emitters.len()
     }
 
-    /// Number of single-particle actor effects that can start on this step.
+    /// Number of single-particle actor effects that can start on this step. A lower budget of the
+    /// player's does not hold them back: they displace older particles instead of piling up.
     pub fn actor_tick_slots(&self, dt: f32) -> usize {
         if !dt.is_finite() || dt <= 1e-6 {
             return 0;
@@ -242,12 +247,15 @@ impl ParticleSystem {
         let distance_sq: f32 = (0..3)
             .map(|i| (request.position[i] - self.camera[i]).powi(2))
             .sum();
-        if !distance_sq.is_finite() || distance_sq > MAX_SPAWN_DISTANCE * MAX_SPAWN_DISTANCE {
+        if !distance_sq.is_finite()
+            || distance_sq > MAX_SPAWN_DISTANCE * MAX_SPAWN_DISTANCE
+            || self.limits.refuses(&def, request.position, self.camera)
+        {
             self.dropped_spawns += 1;
             return None;
         }
         let full = if tick_source.is_some() {
-            self.bookkeeping.tick_emitters() >= MAX_LIVE_PARTICLES
+            self.bookkeeping.tick_emitters() >= self.limits.live().max(1)
         } else {
             self.ordinary_emitters_full()
         };
@@ -458,10 +466,11 @@ impl ParticleSystem {
         let Some(emitter) = self.emitter(id) else {
             return;
         };
-        let cos_limit = view.cos_limit();
+        let (cos_limit, reach_sq) = (view.cos_limit(), self.limits.draw_reach_sq());
         if (0..emitter.particles.len()).any(|index| {
             let (position, remainder) = emitter.world_position(index);
-            super::draw::particle_may_draw(view, cos_limit, view.relative(position, remainder))
+            let relative = view.relative(position, remainder);
+            super::draw::particle_may_draw(view, cos_limit, reach_sq, relative)
         }) {
             return;
         }
@@ -515,9 +524,10 @@ impl ParticleSystem {
     /// Shares one output allowance across creation, deferred dispatch and all existing emitters.
     fn step_with_output(&mut self, dt: f32, world: &dyn ParticleWorld, mut output: Outputs) {
         let live = self.live_particles();
-        let mut budget = MAX_LIVE_PARTICLES.saturating_sub(live);
+        let mut budget = self.limits.live().saturating_sub(live);
         let mut boxes = std::mem::take(&mut self.boxes);
         for emitter in &mut self.emitters {
+            emitter.emission = self.limits.emission(&emitter.def, emitter.pos, self.camera);
             self.bookkeeping.edit(emitter, &mut self.atlas, |emitter| {
                 let before = emitter.particles.len();
                 emitter.advance(dt, &mut output, budget);
@@ -552,24 +562,6 @@ impl ParticleSystem {
         self.event_overflows.add(output.budget.overflow);
         for request in output.spawns {
             self.spawn(&request);
-        }
-    }
-
-    /// Drops the oldest particles until the live count fits the budget.
-    fn enforce_budget(&mut self) {
-        let mut excess = self.live_particles().saturating_sub(MAX_LIVE_PARTICLES);
-        for victim in &mut self.emitters {
-            if excess == 0 {
-                break;
-            }
-            if victim.particles.is_empty() {
-                continue;
-            }
-            let take = excess.min(victim.particles.len());
-            self.bookkeeping.edit(victim, &mut self.atlas, |victim| {
-                victim.particles.drain(..take);
-            });
-            excess -= take;
         }
     }
 }

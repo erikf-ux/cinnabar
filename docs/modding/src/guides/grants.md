@@ -30,6 +30,7 @@ Grant names below are the `ModGrants` field names; the label is what the permiss
 | `clock` | Clock | `clock.read-local-time` |
 | `environment` | Environment | Visual time and weather overrides, local fog suppression, hidden effect visuals, local menu branding |
 | `fullbright` | Fullbright | `environment.set-fullbright`, separately from `environment` |
+| `performance` | Performance | `performance.set-options`: visuals left out and video settings held for speed |
 | `players` | Player poses | Player body bones (including your own in third person), remote player rows, equipment and visible effects, player-head images and availability with `hud` or `controls`; `gameplay.read-frame`, `gameplay.read-camera` and `gameplay.read-projection`; per-actor presentation rows for players |
 | `entities` | Entities | Non-player bodies, bones, equipment and visible effects; per-actor presentation rows for other actors |
 | `hud` | HUD | HUD surfaces, [vanilla HUD visibility and bounds](presentation.md#vanilla-hud-elements), nametag style and rules, display names, annotation policy, actor tints, tooltip lines, chat actions, dropped-item sizes, the GUI scale |

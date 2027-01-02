@@ -64,6 +64,7 @@ impl State {
             imports_clock: _,
             clock: _,
             touch: _,
+            performance: _,
             packet_link: _,
         } = self;
         events.cells = None;

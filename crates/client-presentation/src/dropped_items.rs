@@ -36,7 +36,7 @@ use crate::session_artwork::ItemArtwork;
 mod special;
 mod trims;
 use preparation::DropPreparation;
-pub(crate) use preparation::DroppedItemFrame;
+pub(crate) use preparation::{DroppedItemFrame, retain_near};
 use trims::{placed_trim_model, trimmed_model};
 
 // Provisional world sizes and colours; each needs independent measurement.
@@ -617,6 +617,7 @@ impl DroppedItemPublisher<'_, '_> {
         let DroppedItemFrame {
             partial_tick,
             entity_distance,
+            limit,
             fishing_line_anchors,
             carried_blocks,
             prepared_blocks,
@@ -716,7 +717,7 @@ impl DroppedItemPublisher<'_, '_> {
         let frustum = Self::frustum_for(&self.cameras, cull_view);
         let start_revision = cache.revision;
         preparation::retain_lifetimes(cache, dropped);
-        preparation::retain_near(dropped, cull_view, entity_distance);
+        retain_near(dropped, cull_view, entity_distance, limit);
         cache.prepare(|cache| {
             instances.clear();
             terrain_instances.clear();

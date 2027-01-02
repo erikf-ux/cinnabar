@@ -42,6 +42,7 @@
 - [Packet link](reference/packet-link.md)
 - [Packet relay](reference/packet-relay.md)
 - [Panel](reference/panel.md)
+- [Performance](reference/performance.md)
 - [Permissions](reference/permissions.md)
 - [Player state](reference/player-state.md)
 - [Presentation](reference/presentation.md)

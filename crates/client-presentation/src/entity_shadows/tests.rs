@@ -66,6 +66,17 @@ fn spawn(stream: &mut WorldStream, sequence: u64, runtime_id: u64, identifier: &
 }
 
 fn spawn_kind(stream: &mut WorldStream, sequence: u64, runtime_id: u64, kind: ActorKind, x: f32) {
+    spawn_holding(stream, sequence, runtime_id, kind, x, Default::default());
+}
+
+fn spawn_holding(
+    stream: &mut WorldStream,
+    sequence: u64,
+    runtime_id: u64,
+    kind: ActorKind,
+    x: f32,
+    held_item: protocol::NetworkItemStack,
+) {
     stream
         .submit(
             sequence,
@@ -80,7 +91,7 @@ fn spawn_kind(stream: &mut WorldStream, sequence: u64, runtime_id: u64, kind: Ac
                 yaw: 0.0,
                 head_yaw: 0.0,
                 body_yaw: 0.0,
-                held_item: Default::default(),
+                held_item,
                 metadata: Arc::from([ActorMetadata {
                     key: 53,
                     value: ActorMetadataValue::Float(0.5),
@@ -398,6 +409,7 @@ fn entity_distance_hides_far_item_shadows() {
             (
                 Some(view),
                 render_api::EntityDistance::from_percent(percent),
+                render_api::DrawLimits::NONE,
             ),
             &[],
             &mut staging,
@@ -412,4 +424,89 @@ fn entity_distance_hides_far_item_shadows() {
         casters.sort_by(f32::total_cmp);
         assert_eq!(casters, expected, "{percent}%");
     }
+}
+
+/// Turning actor shadows off retires every caster, and turning them on again restores them.
+#[test]
+fn disabled_actor_shadows_publish_an_empty_list() {
+    let mut stream = item_stream();
+    spawn(&mut stream, 1, 5, "item", 1.0);
+    spawn(&mut stream, 2, 6, "zombie", 2.0);
+    for (actor_shadows, expected) in [
+        (true, vec![1.0, 2.0]),
+        (false, vec![]),
+        (true, vec![1.0, 2.0]),
+    ] {
+        let limits = render_api::DrawLimits {
+            actor_shadows,
+            ..Default::default()
+        };
+        assert_eq!(limited_casters(&stream, limits), expected);
+    }
+}
+
+/// A dropped item past the local limit on drawn items leaves no shadow behind.
+#[test]
+fn the_dropped_item_limit_hides_the_shadows_of_hidden_items() {
+    let mut stream = item_stream();
+    for (sequence, x) in [(1, 9.0), (2, 3.0), (3, 6.0)] {
+        let held_item = protocol::NetworkItemStack {
+            network_id: 5,
+            count: 1,
+            ..Default::default()
+        };
+        let kind = ActorKind::Entity {
+            identifier: "minecraft:item".into(),
+        };
+        spawn_holding(&mut stream, sequence, sequence + 10, kind, x, held_item);
+    }
+    spawn(&mut stream, 4, 6, "zombie", 20.0);
+    for (dropped_items, expected) in [
+        (None, vec![3.0, 6.0, 9.0, 20.0]),
+        (Some(2), vec![3.0, 6.0, 20.0]),
+        (Some(0), vec![20.0]),
+    ] {
+        let limits = render_api::DrawLimits {
+            dropped_items,
+            ..Default::default()
+        };
+        assert_eq!(limited_casters(&stream, limits), expected);
+    }
+}
+
+fn item_stream() -> WorldStream {
+    let mut stream = WorldStream::new(protocol::WorldBootstrap {
+        local_player_unique_id: 1,
+        local_player_runtime_id: 1,
+        dimension: 0,
+        player_position: [0.0, 65.62, 0.0],
+        world_spawn_position: [0, 64, 0],
+        air_network_id: 0,
+        block_network_ids_are_hashes: false,
+    });
+    stream.set_actor_camera_position([0.0, 64.0, 0.0]);
+    stream
+}
+
+/// The sorted X of every caster with no view, while the frame drew the body of actor 6.
+fn limited_casters(stream: &WorldStream, limits: render_api::DrawLimits) -> Vec<f32> {
+    let mut staging = Vec::new();
+    let mut scene = EntityShadowScene::default();
+    publish_entity_shadows(
+        Some(stream),
+        1.0,
+        None,
+        (None, Default::default(), limits),
+        &[6],
+        &mut staging,
+        &mut scene,
+    );
+    let mut casters: Vec<_> = scene
+        .0
+        .shadows
+        .iter()
+        .map(|shadow| shadow.feet[0])
+        .collect();
+    casters.sort_by(f32::total_cmp);
+    casters
 }

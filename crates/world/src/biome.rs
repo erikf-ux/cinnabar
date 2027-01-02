@@ -109,7 +109,7 @@ impl DecodedBiomeColumn {
     /// A `0xfe`/`0xff` header or end of input leaves a slot empty, and an
     /// invalid width empties it and consumes the rest of the payload. Empty
     /// slots below the last storage take the fallback biome; slots above it
-    /// repeat that storage's top layer.
+    /// repeat that storage's top layer. Equal storages in consecutive slots share one allocation.
     pub fn decode(
         base_sub_chunk_y: i32,
         storage_count: usize,
@@ -118,11 +118,22 @@ impl DecodedBiomeColumn {
     ) -> Self {
         let mut reader = Reader::new(payload);
         let mut slots: Vec<Option<Arc<BiomeStorage>>> = Vec::with_capacity(storage_count);
+        // The previous slot as it was sent. Columns often repeat one section, so equal bytes share
+        // its storage instead of decoding another copy.
+        let mut previous: Option<(&[u8], Arc<BiomeStorage>)> = None;
         for _ in 0..storage_count {
             if reader.is_at_end() {
                 slots.push(None);
                 continue;
             }
+            if let Some((sent, shared)) = &previous
+                && reader.remaining().starts_with(sent)
+            {
+                reader.read_exact(sent.len());
+                slots.push(Some(Arc::clone(shared)));
+                continue;
+            }
+            let start = reader.position();
             let header = reader.read_u8();
             let entry = |reader: &mut Reader<'_>| ids.resolve(reader.read_var_i32() as u16);
             let storage = match header >> 1 {
@@ -136,7 +147,14 @@ impl DecodedBiomeColumn {
                     None
                 }
             };
-            slots.push(storage.map(|storage| Arc::new(BiomeStorage(storage))));
+            let storage = storage.map(BiomeStorage).map(|storage| match slots.last() {
+                Some(Some(shared)) if **shared == storage => Arc::clone(shared),
+                _ => Arc::new(storage),
+            });
+            previous = storage
+                .as_ref()
+                .map(|storage| (&payload[start..reader.position()], Arc::clone(storage)));
+            slots.push(storage);
         }
         let fallback = Arc::new(BiomeStorage::uniform(ids.default_biome()));
         let count = slots

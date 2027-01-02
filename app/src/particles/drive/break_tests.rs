@@ -1,4 +1,4 @@
-use super::*;
+use super::breaking::admit_break_echo;
 
 #[test]
 fn missing_local_break_texture_does_not_consume_server_particle_echo() {

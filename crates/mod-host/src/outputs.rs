@@ -37,6 +37,10 @@ impl ModHost {
             Weather::Thunder => [1., 1.],
         })
     }
+    /// Committed performance options of an active instance that may set them.
+    pub fn performance(&self) -> Option<&crate::performance::Options> {
+        self.instance.performance()
+    }
     /// Committed touch buttons; empty for an inactive instance or without controls authority.
     pub fn touch_buttons(&self) -> &[ui::mod_touch::TouchButton] {
         self.instance.touch_buttons()

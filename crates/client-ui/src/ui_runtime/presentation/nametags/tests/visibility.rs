@@ -82,6 +82,7 @@ fn crowd_reuses_text_and_matches_fresh_projection_through_visibility_changes() {
             None,
             0.5,
             players,
+            None,
             |_| true,
         )
     };
@@ -164,6 +165,7 @@ fn projected_player_tags_follow_always_show_metadata_updates() {
             None,
             1.0,
             true,
+            None,
             |_| true,
         );
         assert_eq!(tags.len(), usize::from(expected_lines != 0));
@@ -336,6 +338,7 @@ fn display_names_refresh_cached_tags_and_keep_scores_and_authority() {
             None,
             1.0,
             true,
+            None,
             |_| true,
         );
         assert_eq!(
@@ -398,6 +401,7 @@ fn display_names_appear_only_on_tags_the_original_name_or_score_shows() {
             None,
             1.0,
             true,
+            None,
             |_| true,
         )
         .pop();
@@ -418,4 +422,51 @@ fn display_names_appear_only_on_tags_the_original_name_or_score_shows() {
             assert_eq!(lines, expected, "{path}: {original:?}, score {score:?}");
         }
     }
+}
+
+/// The local limit hides far tags, and never shows one past the distance the server allows.
+#[test]
+fn a_name_tag_limit_only_shortens_the_usual_distance() {
+    // Actor N of five stands 5 - N blocks along X.
+    let mut stream = actor_stream(5, None, 0);
+    let boards = ui::ScoreboardStore::default();
+    let shown = |stream: &chunk_pipeline::WorldStream, limit| {
+        project_nametags(
+            &mut NametagTextCache::default(),
+            &boards,
+            stream.authority().nametag_ui(),
+            &Default::default(),
+            view(Vec3::ZERO),
+            None,
+            1.0,
+            true,
+            limit,
+            |_| true,
+        )
+        .iter()
+        .map(NametagAnchor::runtime_id)
+        .collect::<Vec<_>>()
+    };
+    assert_eq!(shown(&stream, None), [5, 4, 3, 2, 1]);
+    assert_eq!(shown(&stream, Some(2)), [5, 4, 3]);
+    assert_eq!(shown(&stream, Some(500)), shown(&stream, None));
+    let server_distance = protocol::ActorMetadataUpdateEvent {
+        dimension: 0,
+        runtime_id: 4,
+        metadata: Arc::from([protocol::ActorMetadata {
+            key: METADATA_RENDER_DISTANCE,
+            value: ActorMetadataValue::Float(0.5),
+        }]),
+        properties: Arc::from([]),
+        tick: 0,
+    };
+    stream
+        .submit(
+            6,
+            protocol::WorldEvent::Actor(protocol::ActorEvent::Metadata(server_distance)),
+        )
+        .unwrap();
+    stream.poll([0.0; 3], 0);
+    assert_eq!(shown(&stream, None), [5, 3, 2, 1]);
+    assert_eq!(shown(&stream, Some(2)), [5, 3]);
 }

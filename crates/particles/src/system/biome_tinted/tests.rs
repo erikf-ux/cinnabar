@@ -1,5 +1,5 @@
 use super::*;
-use crate::system::MAX_EMITTERS;
+use crate::system::{MAX_EMITTERS, MAX_LIVE_PARTICLES};
 
 const TEST_EFFECT: &str = "test:cached_foliage";
 

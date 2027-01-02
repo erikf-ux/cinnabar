@@ -4,6 +4,7 @@
 //! layout rules. It has no dependencies and must not acquire game state or GPU types.
 
 mod actor_lighting;
+mod draw_limits;
 mod entity_distance;
 pub mod far_terrain;
 mod frame_rate_limit;
@@ -40,6 +41,7 @@ pub use ui_coverage_paint::{UI_STYLE_COVERAGE_PAINT, UiCoveragePaint};
 pub use actor_lighting::{
     ACTOR_LIGHT_DIRECTIONAL, ACTOR_LIGHT_WORLD, ACTOR_SHADE_COEFFICIENTS, fancy_actor_shade,
 };
+pub use draw_limits::DrawLimits;
 pub use entity_distance::EntityDistance;
 pub use frame_rate_limit::{FrameRateLimit, ReflexMode};
 pub use hardware_tier::{DevicePlatform, GpuKind, HardwareFacts, HardwareTier, apple_gpu_identity};

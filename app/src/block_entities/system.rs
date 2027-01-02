@@ -313,6 +313,9 @@ pub(crate) fn update_block_entity_scene(
     settings: Option<Res<client_presentation::camera::CameraSettingsAuthority>>,
 ) {
     let camera = camera.single().ok();
+    let block_entity_limit = settings
+        .as_deref()
+        .and_then(|settings| settings.draw_limits().block_entity_blocks);
     let entity_distance = settings
         .map(|settings| settings.actor_distance())
         .unwrap_or_default();
@@ -569,7 +572,7 @@ pub(crate) fn update_block_entity_scene(
             };
             let [x, y, z] = entity.key.position();
             let center = Vec3::new(x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5);
-            if center.distance_squared(eye) > SCAN_RADIUS_BLOCKS * SCAN_RADIUS_BLOCKS {
+            if center.distance(eye) > culling::reach_blocks(template, block_entity_limit) {
                 continue;
             }
             // Hidden entities keep animations, map requests and canvases without geometry.

@@ -11,6 +11,7 @@ use super::{
         V_PARTICLE_LIFETIME, V_PARTICLE_RANDOM, Variables,
     },
     particle::{Particle, ParticleVars, offset_exact},
+    system::Emission,
 };
 
 mod events;
@@ -18,6 +19,8 @@ mod manual;
 
 pub(super) use events::EventSource;
 
+#[cfg(test)]
+mod emission_tests;
 #[cfg(test)]
 mod lifetime_tests;
 #[cfg(test)]
@@ -118,6 +121,8 @@ pub struct Emitter {
     was_active: bool,
     accum: f32,
     manual_pending: u32,
+    /// What the player's limits leave of this step's particles; the system refreshes it.
+    pub(super) emission: Emission,
     /// Native biome-tinted effects share a manual emitter for each effect/RGBA8 pair.
     pub(super) biome_tinted_key: Option<[u8; 4]>,
     pub(super) tick_source: Option<(u64, u64)>,
@@ -257,6 +262,7 @@ impl Emitter {
             was_active: false,
             accum: 0.0,
             manual_pending: request.manual_count.unwrap_or(1),
+            emission: Emission::FULL,
             biome_tinted_key: None,
             tick_source: None,
         }
@@ -319,6 +325,7 @@ impl Emitter {
             Rate::Steady { per_second, max } => {
                 if active {
                     let max = self.eval(max).clamp(0.0, MAX_AUTOMATIC_PARTICLES);
+                    let max = self.emission.capacity(max);
                     self.accum += self.eval(per_second).max(0.0) * dt;
                     let room = (max - self.particles.len() as f32).max(0.0);
                     to_spawn = self.accum.floor().min(room);
@@ -340,7 +347,8 @@ impl Emitter {
                 }
             }
         }
-        let count = (to_spawn as usize).min(live_budget.max(1));
+        let count = self.emission.thin(to_spawn as usize, &mut self.rng);
+        let count = count.min(live_budget.max(self.emission.beyond_budget));
         for _ in 0..count {
             self.spawn_particle(output);
         }

@@ -81,6 +81,7 @@ fn one_cell_queries_light_once_and_matches_uncached_instances_bit_for_bit() {
                 emitter,
                 &view,
                 (view.half_diagonal + 0.15).min(3.0).cos(),
+                MAX_DRAW_DISTANCE * MAX_DRAW_DISTANCE,
                 &mut |_, instance, _| expected.push(instance),
                 &mut |_, _| false,
                 &mut hidden,

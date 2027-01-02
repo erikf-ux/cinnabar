@@ -1,4 +1,5 @@
-//! The Entity Distance setting limits drawn mobs only, never players or simulation.
+//! The Entity Distance setting limits drawn mobs only, and the local player limit drawn players
+//! only. Neither touches simulation.
 use super::*;
 use crate::presentation::actors::within_entity_distance;
 use render_api::EntityDistance;
@@ -77,6 +78,41 @@ fn half_distance_hides_far_mobs_but_never_players() {
     }
 }
 
+/// Mods can only outline drawn actors, so the player limit yields to them as well.
+#[test]
+fn a_player_distance_hides_far_players_but_never_mobs() {
+    let (assets, artwork) = catalog(None, true, "Geometry.default");
+    let stream = mixed_world(&assets, None);
+    let mut camera = crate::camera::CameraSettingsAuthority::default();
+    let all = [PLAYERS, MOBS].concat();
+    for (player_blocks, outlines, expected) in [
+        (None, false, all.clone()),
+        (Some(HALF_RADIUS as u16), true, all.clone()),
+        (
+            Some(HALF_RADIUS as u16),
+            false,
+            vec![PLAYERS[0], MOBS[0], MOBS[1]],
+        ),
+        (Some(0), false, MOBS.to_vec()),
+        (Some(500), false, all),
+    ] {
+        camera.set_draw_limits(render_api::DrawLimits {
+            player_blocks,
+            ..Default::default()
+        });
+        camera.set_outlines_actors(outlines);
+        let mut caches = Caches {
+            limits: bodies::BodyLimits::of(&camera),
+            ..Default::default()
+        };
+        assert_eq!(
+            drawn(&stream, &artwork, &mut caches),
+            expected,
+            "{player_blocks:?} blocks, outlines {outlines}"
+        );
+    }
+}
+
 /// At half distance, spawns the mixed world with the limited animation view already in place.
 /// Returns whether the far mob's pose was evaluated, and the drawn actors.
 fn first_seen_at_half_distance(outlines_actors: bool, coverage: Vec<u64>) -> (bool, Vec<u64>) {
@@ -89,7 +125,11 @@ fn first_seen_at_half_distance(outlines_actors: bool, coverage: Vec<u64>) -> (bo
     let (assets, artwork) = catalog(None, true, "Geometry.default");
     let stream = mixed_world(
         &assets,
-        Some(views::limit_entities(ANIMATION_VIEW, distance)),
+        Some(views::limit_entities(
+            ANIMATION_VIEW,
+            distance,
+            ANIMATION_VIEW.player_distance,
+        )),
     );
     let evaluated = stream
         .authority()
@@ -145,13 +185,12 @@ fn full_distance_adds_no_limit_and_half_distance_halves_the_candidate_cube() {
     }
 }
 
-/// Everything interaction reads must match while a hidden mob walks, tick by tick.
+/// Everything interaction reads must match while a hidden mob or player walks, tick by tick.
 #[test]
-fn half_distance_leaves_motion_picks_and_hitboxes_unchanged() {
+fn hidden_actors_leave_motion_picks_and_hitboxes_unchanged() {
     let (assets, _) = catalog(None, true, "Geometry.default");
-    let trace = |distance| {
-        let limited = views::limit_entities(ANIMATION_VIEW, distance);
-        assert_eq!(limited.player_distance, ANIMATION_VIEW.player_distance);
+    let trace = |walker, distance, players| {
+        let limited = views::limit_entities(ANIMATION_VIEW, distance, players);
         let mut stream = mixed_world(&assets, None);
         stream.set_actor_animation_view(Some(limited));
         stream
@@ -159,7 +198,7 @@ fn half_distance_leaves_motion_picks_and_hitboxes_unchanged() {
                 6,
                 WorldEvent::Actor(ActorEvent::Move(protocol::ActorMoveEvent {
                     dimension: 0,
-                    runtime_id: MOBS[1],
+                    runtime_id: walker,
                     position: [Some(3.0), None, None],
                     position_origin: protocol::ActorPositionOrigin::Feet,
                     pitch: None,
@@ -197,8 +236,14 @@ fn half_distance_leaves_motion_picks_and_hitboxes_unchanged() {
         }
         ticks
     };
-    let full = trace(EntityDistance::FULL);
-    assert_eq!(full[0].len(), PLAYERS.len() + MOBS.len());
-    assert_ne!(full[0], full[1], "the far mob must be moving");
-    assert_eq!(trace(EntityDistance::from_percent(50)), full);
+    let usual = ANIMATION_VIEW.player_distance;
+    for (walker, distance, players) in [
+        (MOBS[1], EntityDistance::from_percent(50), usual),
+        (PLAYERS[1], EntityDistance::FULL, HALF_RADIUS),
+    ] {
+        let full = trace(walker, EntityDistance::FULL, usual);
+        assert_eq!(full[0].len(), PLAYERS.len() + MOBS.len());
+        assert_ne!(full[0], full[1], "the far actor must be moving");
+        assert_eq!(trace(walker, distance, players), full);
+    }
 }

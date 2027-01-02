@@ -244,3 +244,39 @@ fn entity_distance_hides_far_drops_and_restores_them_unchanged() {
     assert_eq!(publish(50, 30.0), full[..1]);
     assert_eq!(publish(100, 120.0), full);
 }
+
+/// The limit draws the nearest drops, and a drop that returns keeps its spawn pose.
+#[test]
+fn the_drop_limit_keeps_the_nearest_and_restores_the_rest_unchanged() {
+    let (icons, entries) = icons(1);
+    let mut stream = stream(false, 1);
+    // Spawned out of order, with the last two equally far away.
+    for (id, x) in [8.0, 2.0, 5.0, 11.0, -11.0].into_iter().enumerate() {
+        drop_item(&mut stream, id as u64, entries[0].network_id, [x, 2.0, 0.0]);
+    }
+    let mut world = World::new();
+    world.init_resource::<DroppedItemScene>();
+    let mut publisher = SystemState::<DroppedItemPublisher<'_, '_>>::new(&mut world);
+    let mut publish = |limit, heading| {
+        publisher.get_mut(&mut world).unwrap().publish(
+            Some(&icons),
+            Some(&stream),
+            None,
+            (Some(([0.0; 3], heading)), None),
+            DroppedItemFrame {
+                limit,
+                ..Default::default()
+            },
+            (None, Default::default()),
+        );
+        world.resource::<DroppedItemScene>().instances.to_vec()
+    };
+    let full = publish(None, 30.0);
+    assert_eq!(full.len(), 5);
+    for limit in [4, 2, 0, 3, 9] {
+        let drawn = publish(Some(limit), 120.0);
+        assert_eq!(drawn, full[..usize::from(limit).min(5)], "limit {limit}");
+    }
+    assert_eq!(full[0].world_from_item[0][3].round(), 2.0);
+    assert_eq!(publish(None, 120.0), full);
+}

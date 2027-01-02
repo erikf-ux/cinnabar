@@ -18,7 +18,7 @@ use {
     },
 };
 
-use client_presentation::camera::FlyCamera;
+use client_presentation::camera::{CameraSettingsAuthority, FlyCamera};
 use client_presentation::environment::weather::LightningFlashState;
 use session_world::ClientWorld;
 
@@ -114,6 +114,9 @@ fn biome_climate(stream: &WorldStream, position: [f32; 3]) -> Option<(f32, f32)>
 /// building a fresh one when it starts again equals resetting it every dry frame, without
 /// rebuilding its occlusion grid and noise table each of those frames. Dry frames touch the
 /// scene and mix only when they still hold rain, so they are not re-extracted.
+///
+/// While the player leaves precipitation out only its layers are missing: the cadence and mix run
+/// on, so showing it again continues mid-fall.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn update_precipitation_scene(
     frame: Res<AtmosphereFrame>,
@@ -123,6 +126,7 @@ pub(crate) fn update_precipitation_scene(
     mut scene: ResMut<PrecipitationScene>,
     mut splashes: ResMut<RainSplashQueue>,
     mut mix: ResMut<PrecipitationMixResource>,
+    camera_settings: Option<Res<CameraSettingsAuthority>>,
     mut cadence: Local<Option<PrecipitationCadence>>,
     mut picked: Local<Vec<[f32; 3]>>,
 ) {
@@ -192,6 +196,13 @@ pub(crate) fn update_precipitation_scene(
         pick_rain_splashes(grid, level, tick, &mut picked);
         splashes.positions.extend_from_slice(&picked);
     }
+    let shown = camera_settings.is_none_or(|settings| settings.draw_limits().precipitation);
+    if !shown {
+        if !scene.layers.is_empty() {
+            scene.layers.clear();
+        }
+        return;
+    }
     scene.forward_offset = precipitation_forward_offset(camera.forward().as_vec3().to_array());
     let PrecipitationScene {
         layers,
@@ -244,3 +255,6 @@ pub(crate) fn update_lightning(
         scene.set_changed();
     }
 }
+
+#[cfg(test)]
+mod tests;

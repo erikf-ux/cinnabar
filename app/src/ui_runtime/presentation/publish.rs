@@ -776,6 +776,7 @@ pub(crate) fn prepare_ui_runtime(
                 picked_actor.as_deref().and_then(|picked| picked.0),
                 actor_partial.0,
                 show_names,
+                camera_settings.draw_limits().name_tag_blocks,
                 &mut admit,
             );
             if show_self_tag && show_names {

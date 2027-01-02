@@ -219,15 +219,19 @@ fn biome_benches(c: &mut Criterion) {
     const SLOTS: usize = 24;
     let uniform = [1, 14];
     let border = biome_border_wire();
+    // Two sections that differ only in their last byte, so no slot can reuse the one below.
+    let mut alternating = border.repeat(2);
+    *alternating.last_mut().expect("a border has a palette") += 2;
     let mut group = c.benchmark_group("world/biome_column_decode");
-    for (name, section, sent) in [
-        ("uniform_every_slot", uniform.as_slice(), SLOTS),
-        ("border_every_slot", border.as_slice(), SLOTS),
-        ("uniform_open_top", uniform.as_slice(), SLOTS - 8),
-        ("border_open_top", border.as_slice(), SLOTS - 8),
+    for (name, section, repeats, open) in [
+        ("uniform_every_slot", uniform.as_slice(), SLOTS, 0),
+        ("border_every_slot", border.as_slice(), SLOTS, 0),
+        ("uniform_open_top", uniform.as_slice(), SLOTS - 8, 8),
+        ("border_open_top", border.as_slice(), SLOTS - 8, 8),
+        ("border_alternating", alternating.as_slice(), SLOTS / 2, 0),
     ] {
-        let mut payload = section.repeat(sent);
-        payload.resize(payload.len() + SLOTS - sent, 0xff);
+        let mut payload = section.repeat(repeats);
+        payload.resize(payload.len() + open, 0xff);
         group.throughput(Throughput::Bytes(payload.len() as u64));
         group.bench_with_input(BenchmarkId::new(name, SLOTS), &payload, |b, bytes| {
             b.iter(|| {

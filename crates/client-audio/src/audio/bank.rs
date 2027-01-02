@@ -22,6 +22,7 @@ use tokio::sync::{
     mpsc::{Receiver, Sender as SyncSender, channel as sync_channel, error::TrySendError},
 };
 
+mod cache;
 mod host;
 mod prewarm;
 pub use host::{SoundDecodeDriver, SoundDecodeRequest};
@@ -31,7 +32,6 @@ use super::{server::ServerSoundPack, voice::Pcm};
 pub const SOUND_BANK_FILENAME: &str = assets::carriers::AUDIO_BANK.output;
 #[cfg(not(target_arch = "wasm32"))]
 const HEADER_READ_BYTES: usize = assets::sound_bank::HEADER_BYTES;
-const CACHE_BUDGET_BYTES: usize = 96 * 1024 * 1024;
 /// Worker threads decoding bank entries, so a streamed track cannot hold up every first-play sound.
 const DECODE_WORKERS: usize = 2;
 /// Decodes queued at once, and their compressed bytes; a lookup beyond either is `Busy`.
@@ -72,6 +72,8 @@ pub struct SoundBank {
     cache: HashMap<Box<str>, Arc<Pcm>>,
     cache_order: VecDeque<Box<str>>,
     cache_bytes: usize,
+    /// Selects the smaller cache budget; which sounds play never depends on it.
+    save_memory: bool,
     failed: HashSet<Box<str>>,
     decoder: Option<Decoder>,
     decode_generation: u64,
@@ -370,7 +372,7 @@ impl SoundBank {
         }
         let pack = Arc::clone(pack);
         for index in next..end {
-            if self.in_flight.len() >= DECODE_WORKERS || self.cache_bytes >= CACHE_BUDGET_BYTES {
+            if self.in_flight.len() >= DECODE_WORKERS || self.cache_bytes >= self.cache_budget() {
                 break;
             }
             if matches!(self.lookup(&pack.prewarm[index], false), PcmLookup::Busy) {
@@ -478,7 +480,7 @@ impl SoundBank {
             return PcmLookup::Ready(found);
         }
         if let Some(found) = self.ready_streams.get(path).cloned() {
-            if !stream && size_of_val(&*found.samples) <= CACHE_BUDGET_BYTES {
+            if !stream && size_of_val(&*found.samples) <= self.cache_budget() {
                 self.ready_streams.remove(path);
                 self.remember(path, &found);
             }
@@ -611,29 +613,6 @@ impl SoundBank {
     /// Drops decoded streams no start claimed, so an abandoned track is not held in memory.
     pub fn release_unclaimed_streams(&mut self) {
         self.ready_streams.clear();
-    }
-
-    fn remember(&mut self, path: &str, pcm: &Arc<Pcm>) {
-        let size = size_of_val(&*pcm.samples);
-        if size > CACHE_BUDGET_BYTES {
-            self.ready_streams.insert(path.into(), Arc::clone(pcm));
-            return;
-        }
-        // End speculative work at the first eviction so it cannot cycle through the cache.
-        if self.cache_bytes + size > CACHE_BUDGET_BYTES {
-            self.next_prewarm = None;
-        }
-        while self.cache_bytes + size > CACHE_BUDGET_BYTES {
-            let Some(oldest) = self.cache_order.pop_front() else {
-                break;
-            };
-            if let Some(evicted) = self.cache.remove(&oldest) {
-                self.cache_bytes -= size_of_val(&*evicted.samples);
-            }
-        }
-        self.cache.insert(path.into(), Arc::clone(pcm));
-        self.cache_order.push_back(path.into());
-        self.cache_bytes += size;
     }
 
     #[cfg(test)]

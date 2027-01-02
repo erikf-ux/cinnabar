@@ -12,6 +12,7 @@ fn baby_age_status_emits_the_growth_effect_at_the_actors_body() {
         stream: &stream,
         mode: NetworkIdMode::Sequential,
         icons: None,
+        break_particles: true,
     };
     let mut system = ParticleSystem::default();
     assert!(system.register_effect(

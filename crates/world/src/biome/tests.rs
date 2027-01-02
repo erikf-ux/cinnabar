@@ -109,3 +109,38 @@ fn uniform_and_truncated_top_layers_match_block_updates() {
         &updated_top_layer(&truncated.storages[0])
     );
 }
+
+#[test]
+fn equal_neighbouring_sections_share_one_storage() {
+    let border = |last: u8| packed_section(2, &[7, 4, last], |linear| (linear >> 6) as u32 % 3);
+    let uniform = vec![1, 14];
+    // The low header bit does not affect decoding, so these bytes differ but their storage is equal.
+    let reflagged = |mut section: Vec<u8>| {
+        section[0] ^= 1;
+        section
+    };
+    let sections = [
+        uniform.clone(),
+        uniform.clone(),
+        reflagged(uniform),
+        border(18),
+        border(18),
+        reflagged(border(18)),
+        border(19),
+        vec![0xff],
+        border(19),
+    ];
+    let payload = sections.concat();
+    let column = DecodedBiomeColumn::decode(0, sections.len(), &payload, &IDS);
+    assert_eq!(column.bytes_consumed(), payload.len());
+    for (section, storage) in sections.iter().zip(&column.storages) {
+        let alone = DecodedBiomeColumn::decode(0, 1, section, &IDS);
+        assert_eq!(storage, &alone.storages[0]);
+    }
+    let shared = column
+        .storages
+        .windows(2)
+        .map(|pair| Arc::ptr_eq(&pair[0], &pair[1]))
+        .collect::<Vec<_>>();
+    assert_eq!(shared, [true, true, false, true, true, false, false, false]);
+}

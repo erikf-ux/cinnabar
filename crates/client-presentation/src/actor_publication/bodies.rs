@@ -11,7 +11,9 @@ use crate::presentation::{
 use bevy::math::Vec3;
 use render_model::ActorCullView;
 
+mod crowd;
 mod parallel;
+pub(super) use crowd::BodyLimits;
 #[cfg(test)]
 pub(super) use parallel::PLAYER_SAMPLES;
 
@@ -32,6 +34,7 @@ pub(super) struct BodyCaches<'a> {
     pub coverage: &'a [u64],
     pub camera_subject: Option<actor_animation::ActorLifetimeId>,
     pub entity_distance: render_api::EntityDistance, // Full whenever `coverage` is requested.
+    pub limits: BodyLimits,
     pub animation_lod: Option<actor_animation::AnimationLod>, // Absent samples every body exactly.
     pub poses: &'a mut PoseConversions,
     pub java_poses: &'a mut java::PoseScratch,
@@ -65,6 +68,7 @@ pub(super) struct BodyScratch {
     /// Emptied like `rigs`.
     pending: Vec<parallel::RemoteBody<'static>>,
     remotes: Vec<ActorRigPresentation>,
+    places: crowd::CrowdPlaces,
 }
 
 /// One rig in admission order, with the actor it poses.
@@ -149,6 +153,7 @@ pub(super) fn sample<'a>(
         coverage,
         camera_subject,
         entity_distance,
+        limits,
         animation_lod,
         poses,
         java_poses,
@@ -187,6 +192,7 @@ pub(super) fn sample<'a>(
         rigs: rig_storage,
         pending: pending_storage,
         remotes: remote_storage,
+        places,
         ..
     } = scratch;
     envelopes.begin_frame();
@@ -214,6 +220,7 @@ pub(super) fn sample<'a>(
                 let mut rigs: Vec<AdmittedRig<'a>> = reuse_storage(std::mem::take(rig_storage));
                 rigs.reserve(stream.authority().actor_count());
                 let mut remote_players = 0;
+                let mut crowd = crowd::Crowd::new(limits, places, stream.authority());
                 for rig in stream.authority().actor_rigs() {
                     let Some(actor) = stream.authority().actor(rig.actor.runtime_id) else {
                         continue;
@@ -223,7 +230,7 @@ pub(super) fn sample<'a>(
                             && matches!(actor.kind, protocol::ActorKind::Player { .. }),
                     );
                     let order = admission_order(actor, local_runtime_id, partial_tick, cull_view);
-                    rigs.push((order, actor, rig));
+                    rigs.push((crowd.order(actor, rig.actor, order), actor, rig));
                 }
                 let rigged = rigs.len();
                 // Runtime ids make every key unique, so an unstable sort is deterministic.
@@ -248,6 +255,10 @@ pub(super) fn sample<'a>(
                         cull_view,
                         entity_distance,
                     ) {
+                        continue;
+                    }
+                    let place = crowd.place(stream, actor, coverage, partial_tick, cull_view);
+                    if place == crowd::Place::LeftOut {
                         continue;
                     }
                     let remote_emote = emotes.get(&(rig.actor.runtime_id, actor.spawn_revision));
@@ -357,6 +368,7 @@ pub(super) fn sample<'a>(
                         occlusion_work.hidden_by_occlusion += u32::from(occluded.get());
                         continue;
                     }
+                    crowd.take(place, rig.actor);
                     let remote_emote_pose = (rig.actor.runtime_id != local_runtime_id)
                         .then(|| {
                             let emote = remote_emote?;

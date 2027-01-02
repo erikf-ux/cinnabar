@@ -115,6 +115,7 @@ impl State {
             imports_clock: _,
             clock: _,
             touch,
+            performance,
             packet_link,
         } = self;
         *pending = None;
@@ -133,6 +134,7 @@ impl State {
         environment.rollback();
         inventory.begin();
         touch.begin_callback();
+        performance.begin_callback();
         packet_link.rollback();
     }
 }

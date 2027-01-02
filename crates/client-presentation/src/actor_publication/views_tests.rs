@@ -108,3 +108,27 @@ fn animation_view_memo_follows_the_camera() {
         fresh(&transform, &wide)
     );
 }
+
+/// Hidden players stop animating where they stop drawing; without a limit nothing changes, and
+/// players beside the camera always animate.
+#[test]
+fn a_player_distance_stops_animating_far_players_only() {
+    let view = actor_animation::ActorAnimationView {
+        planes: [[0.0, 0.0, 0.0, 1.0]; 6],
+        camera: [0.0, 1.0, 0.0],
+        player_distance: render_model::MAX_ACTOR_RENDER_DISTANCE_BLOCKS,
+        entity_radius: render_model::ACTOR_CANDIDATE_RADIUS_BLOCKS,
+    };
+    let limit = |blocks| super::limit_entities(view, Default::default(), blocks);
+    let animates = |view: actor_animation::ActorAnimationView, blocks: f32, player| {
+        view.admits([0.0, 0.0, -blocks], 1.0, player, Default::default())
+    };
+    assert_eq!(limit(view.player_distance), view);
+    let limited = limit(40.0);
+    assert!(animates(limited, 40.0, true));
+    assert!(!animates(limited, 40.5, true));
+    assert!(animates(limited, 60.0, false));
+    let none = limit(0.0);
+    assert!(animates(none, super::ANIMATED_NEARBY_BLOCKS, true));
+    assert!(!animates(none, super::ANIMATED_NEARBY_BLOCKS + 0.5, true));
+}

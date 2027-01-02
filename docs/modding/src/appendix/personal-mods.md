@@ -335,7 +335,7 @@ component name, description, version, authors and licenses metadata.
 Settings → Mods can import. The manifest works as in a directory package: it declares the
 actions, keys and templates, and its permissions narrow what the player granted. It lists no
 `[files]` hashes and no `textures`. Without `--grants` the component asks for the manifest's
-permissions. `examples/mods/inventar-helfer` is built this way.
+permissions. `examples/mods/turbo-helfer` is built this way.
 
 ## Mod updates
 

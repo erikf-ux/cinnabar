@@ -40,6 +40,7 @@ pub mod native_camera;
 pub mod native_frame;
 pub mod native_render;
 pub mod panel_input;
+pub mod performance;
 
 /// Converts observed actor YXZ degrees (forward -Z, pitch up) to Bedrock view degrees.
 pub fn bedrock_view_angles(yaw: f32, pitch: f32) -> [f32; 2] {
@@ -65,8 +66,6 @@ pub use handler_limits::{
 pub const MAX_HUD_ELEMENT_NAMES: usize = 32;
 /// Maximum UTF-8 bytes per HUD element name.
 pub const MAX_HUD_ELEMENT_NAME_BYTES: usize = 32;
-/// The strongest local brightness a mod may set, in percent of the Brightness setting's 100.
-pub const MAX_GAMMA_PERCENT: f32 = 1500.0;
 /// Shared callback budget for writes and named HUD reads.
 pub const MAX_IMPORT_WRITES: u32 = 8;
 

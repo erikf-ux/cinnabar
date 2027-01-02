@@ -73,6 +73,8 @@ mod loading;
 #[path = "masks.rs"]
 mod masks;
 mod packet_link;
+#[path = "performance.rs"]
+pub mod performance;
 mod permissions;
 pub(crate) mod player_mod;
 #[path = "player_state.rs"]
@@ -139,6 +141,7 @@ pub(crate) struct State {
     inventory: inventory::InventoryRequests,
     events: player_mod::EventContext,
     touch: touch::TouchState,
+    performance: performance::Performance,
     imports_clock: bool,
     clock: Option<cinnabar::extension::clock::LocalTime>,
     packet_link: crate::packet_mod::FrameEnd,
@@ -195,6 +198,7 @@ impl State {
             inventory: Default::default(),
             events: Default::default(),
             touch: Default::default(),
+            performance: Default::default(),
             imports_clock: false,
             clock: None,
             packet_link: Default::default(),
@@ -657,6 +661,7 @@ impl Instance {
         state.events.container.clear();
         state.inventory.revoke();
         state.touch.revoke();
+        state.performance = Default::default();
     }
 
     /// Whether this frame committed an ordinary use tap without a physical hold.

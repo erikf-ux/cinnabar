@@ -363,6 +363,13 @@ summary = "Live acceptance of resolved HUD text, boss bars and active form reads
 closes_when = "A live component observes updates, expiry and dismissal, reads through a non-form menu and checks dimension and session changes without sending a response."
 
 [[gap]]
+id = "mod-api-performance-options"
+kind = "unverified"
+paths = ["app/src/modding/performance.rs", "crates/mod-host/src/performance.rs", "crates/render-api/src/draw_limits.rs"]
+summary = "The frame time that performance options save, and crowds entering and leaving their limits, lack live measurements and acceptance."
+closes_when = "A crowded server is played with and without the options on a slow and a fast GPU, with frame times recorded and no flicker at the limits."
+
+[[gap]]
 id = "mod-api-player-heads"
 kind = "unverified"
 paths = ["crates/mod-ui/src/hud_surface/heads.rs", "crates/client-ui/src/ui_runtime/player_roster.rs"]

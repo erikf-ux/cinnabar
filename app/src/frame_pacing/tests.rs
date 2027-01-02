@@ -152,6 +152,65 @@ fn background_windows_slow_down_without_spinning_and_recover() {
     );
 }
 
+fn resize(app: &mut App, window: Entity, width: u32, height: u32) {
+    app.world_mut()
+        .get_mut::<Window>(window)
+        .unwrap()
+        .resolution
+        .set_physical_resolution(width, height);
+    app.update();
+}
+
+/// Windows reports a minimized window only as an empty client area, which can keep focus.
+#[test]
+fn a_minimized_window_paces_like_an_occluded_one_until_restored() {
+    let (mut app, window) = pacing_app((None, false), FrameRateLimit::Unlimited);
+    app.insert_resource(BackgroundFrameRate(Some(240)));
+    for focused in [true, false] {
+        set_focus(&mut app, window, focused);
+        let visible = pacing(&app);
+        resize(&mut app, window, 0, 0);
+        assert_eq!(pacing(&app).rate, Some(OCCLUDED_FRAME_RATE));
+        assert!(!pacing(&app).precise);
+        assert!(app.world().resource::<FramePacingRuntime>().occluded());
+        assert_eq!(display_link_rate(&app, window), None);
+        resize(&mut app, window, 1280, 720);
+        assert_eq!(pacing(&app), visible);
+    }
+    // Restoring the size says nothing about a window the platform reports as covered.
+    occlude(&mut app, window, true);
+    resize(&mut app, window, 0, 0);
+    resize(&mut app, window, 1280, 720);
+    assert_eq!(pacing(&app).rate, Some(OCCLUDED_FRAME_RATE));
+}
+
+#[test]
+fn a_minimized_hidden_or_acceptance_run_keeps_its_cadence() {
+    let (mut app, window) = pacing_app((Some(240), true), FrameRateLimit::Unlimited);
+    resize(&mut app, window, 0, 0);
+    assert_eq!(pacing(&app).rate, hz(240));
+}
+
+#[test]
+fn the_background_limit_applies_live_and_only_without_focus() {
+    let (mut app, window) = pacing_app((None, false), fixed(144));
+    set_focus(&mut app, window, false);
+    for (limit, expected) in [
+        (None, Some(UNFOCUSED_FRAME_RATE)),
+        (Some(60), hz(60)),
+        (Some(5), Some(OCCLUDED_FRAME_RATE)),
+        (Some(240), hz(144)),
+    ] {
+        app.insert_resource(BackgroundFrameRate(limit));
+        app.update();
+        assert_eq!(pacing(&app).rate, expected, "{limit:?}");
+    }
+    set_focus(&mut app, window, true);
+    app.insert_resource(BackgroundFrameRate(Some(20)));
+    app.update();
+    assert_eq!(pacing(&app).rate, hz(144));
+}
+
 #[test]
 fn hidden_and_acceptance_runs_keep_their_cadence_in_the_background() {
     let (mut app, window) = pacing_app((Some(240), true), FrameRateLimit::Unlimited);

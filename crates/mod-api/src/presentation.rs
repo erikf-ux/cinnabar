@@ -37,6 +37,9 @@ pub const MAX_CHAT_ACTION_TEXT_BYTES: usize = 96;
 /// Most UTF-8 bytes in one chat action's reported id.
 pub const MAX_CHAT_ACTION_ID_BYTES: usize = 48;
 
+/// The strongest local brightness a mod may set, in percent of the Brightness setting's 100.
+pub const MAX_GAMMA_PERCENT: f32 = 1500.0;
+
 /// Maximum names per hidden visual replacement, including duplicates.
 pub const MAX_HIDDEN_VISUALS: usize = 16;
 /// Maximum UTF-8 bytes in one visual name.

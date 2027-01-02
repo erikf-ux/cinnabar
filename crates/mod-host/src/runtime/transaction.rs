@@ -63,6 +63,7 @@ impl State {
                 container: self.events.container.clone(),
             },
             touch: self.touch.transaction(),
+            performance: Default::default(),
             imports_clock: self.imports_clock,
             clock: self.clock,
             packet_link: self.packet_link.clone(),
@@ -87,6 +88,7 @@ impl State {
         state.hud.begin_callback();
         state.render.begin_callback();
         state.touch.begin_callback();
+        state.performance.begin_callback();
         state.presentation.begin();
         state.facts.begin();
         state.files.begin();
@@ -147,6 +149,7 @@ impl State {
             inventory,
             events: _,
             touch,
+            performance,
             imports_clock: _,
             clock: _,
             packet_link,
@@ -160,6 +163,7 @@ impl State {
         self.presentation.accept(presentation);
         self.controls.accept(controls, current_frame, same_ui);
         self.touch.accept(touch);
+        self.performance.accept(performance);
         self.packet_link.accept(packet_link);
         self.terrain.accept(terrain);
         self.world
@@ -248,6 +252,7 @@ fn commit_event_outputs(state: &mut State, drawing_committed: bool) {
     state.presentation.commit();
     state.controls.commit();
     state.touch.commit();
+    state.performance.commit();
     state.files.commit();
     state.storage.commit();
     state.packet_link.commit();

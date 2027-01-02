@@ -38,7 +38,7 @@ pub use fishing::{
 };
 pub use material::{PARTICLE_MATERIAL_PATH, ParticleBlend, ParticleMaterials};
 pub use molang::{ActorQuery, Queries, QueryArgument};
-pub use system::{MAX_EMITTERS, MAX_LIVE_PARTICLES, ParticleSystem};
+pub use system::{MAX_EMITTERS, MAX_LIVE_PARTICLES, ParticleLimits, ParticleSystem};
 pub use triggers::{
     ITEM_ICON_PARTICLES, LevelParticle, TOTEM_PARTICLE_EFFECT, block_break_request,
     block_crack_request, burst_requests, classify_level_event, crack_cadence_due,

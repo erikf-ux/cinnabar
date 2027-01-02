@@ -15,11 +15,12 @@ impl Emitter {
         let Rate::Manual { max } = &def.emitter.rate else {
             return;
         };
-        let capacity = self.eval(max).clamp(0.0, MAX_MANUAL_PARTICLES) as usize;
+        let capacity = self.eval(max).clamp(0.0, MAX_MANUAL_PARTICLES);
+        let capacity = self.emission.capacity(capacity) as usize;
         let room = capacity.saturating_sub(self.particles.len());
         self.pos = position;
         self.manual_pending = 0;
-        if room > 0 && live_budget > 0 {
+        if room > 0 && live_budget > 0 && self.emission.thin(1, &mut self.rng) > 0 {
             self.spawn_particle(output);
         }
     }

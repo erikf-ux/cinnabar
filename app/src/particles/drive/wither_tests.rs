@@ -8,7 +8,7 @@ use protocol_ids::ActorDataKey;
 use std::time::Duration;
 
 /// Starts the real drive with one visible particle per authored effect.
-fn scene(count: u64, far: f32) -> App {
+pub(super) fn scene(count: u64, far: f32) -> App {
     let mut stream = WorldStream::new(WorldBootstrap {
         dimension: 0,
         local_player_runtime_id: 1,
@@ -81,7 +81,7 @@ fn spawn(stream: &mut WorldStream, sequence: u64, id: u64, name: &str, far: f32)
 }
 
 /// Advances the actor simulation independently of presentation.
-fn advance(app: &mut App, ticks: u32) {
+pub(super) fn advance(app: &mut App, ticks: u32) {
     app.world_mut()
         .resource_mut::<ClientWorld>()
         .stream_mut()
@@ -90,7 +90,7 @@ fn advance(app: &mut App, ticks: u32) {
 }
 
 /// Restores a camera looking at the actors.
-fn camera(app: &mut App, far: f32) {
+pub(super) fn camera(app: &mut App, far: f32) {
     app.world_mut().spawn((
         FlyCamera::default(),
         Transform::from_xyz(far, 2.0, far + 64.0),
@@ -100,7 +100,7 @@ fn camera(app: &mut App, far: f32) {
 }
 
 /// Counts visible smoke, swirl and critical hit instances in the published frame.
-fn counts(app: &App) -> [usize; 3] {
+pub(super) fn counts(app: &App) -> [usize; 3] {
     let frame = app.world().resource::<ParticleGpuFrame>();
     let mut counts = [0; 3];
     for particle in frame.opaque.iter().chain(&*frame.blend).chain(&*frame.add) {

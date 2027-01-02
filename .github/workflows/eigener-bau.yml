@@ -53,17 +53,17 @@ jobs:
       # The tests below run this very file on the real inventory code.
       - name: Build the mod
         run: |
-          cargo build -p inventar-helfer-mod --release --target wasm32-unknown-unknown --locked
+          cargo build -p turbo-helfer-mod --release --target wasm32-unknown-unknown --locked
           cargo run -p mod-host --bin mod-host --locked -- pack \
-            --package examples/mods/inventar-helfer \
-            --grants examples/mods/inventar-helfer/grants.json \
-            target/wasm32-unknown-unknown/release/inventar_helfer_mod.wasm "$RUNNER_TEMP/Inventar-Helfer.wasm"
-          sha256sum "$RUNNER_TEMP/Inventar-Helfer.wasm"
-          echo "CINNABAR_TEST_INVENTORY_HELPER=$RUNNER_TEMP/Inventar-Helfer.wasm" >> "$GITHUB_ENV"
+            --package examples/mods/turbo-helfer \
+            --grants examples/mods/turbo-helfer/grants.json \
+            target/wasm32-unknown-unknown/release/turbo_helfer_mod.wasm "$RUNNER_TEMP/Turbo-Helfer.wasm"
+          sha256sum "$RUNNER_TEMP/Turbo-Helfer.wasm"
+          echo "CINNABAR_TEST_INVENTORY_HELPER=$RUNNER_TEMP/Turbo-Helfer.wasm" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v7
         with:
-          name: Inventar-Helfer-Mod
-          path: ${{ runner.temp }}/Inventar-Helfer.wasm
+          name: Turbo-Helfer-Mod
+          path: ${{ runner.temp }}/Turbo-Helfer.wasm
           if-no-files-found: error
           retention-days: 90
       - name: Build the tests
@@ -120,7 +120,7 @@ jobs:
           "$(find "$image" -name cinnabar.exe)" --update-build-info | cat
       - uses: actions/upload-artifact@v7
         with:
-          name: Cinnabar-Inventar-Windows
+          name: Cinnabar-Turbo-Windows
           path: .local/dist/windows-release/Cinnabar-*-x64-setup.exe
           if-no-files-found: error
           retention-days: 90
@@ -172,7 +172,7 @@ jobs:
           sha256sum "$image"
       - uses: actions/upload-artifact@v7
         with:
-          name: Cinnabar-Inventar-Linux
+          name: Cinnabar-Turbo-Linux
           path: .local/dist/linux-release/Cinnabar-*.AppImage
           if-no-files-found: error
           retention-days: 90
@@ -221,7 +221,7 @@ jobs:
           sha256sum target/android/*-arm64-v8a.apk
       - uses: actions/upload-artifact@v7
         with:
-          name: Cinnabar-Inventar-Android
+          name: Cinnabar-Turbo-Android
           path: target/android/*-arm64-v8a.apk
           if-no-files-found: error
           retention-days: 90

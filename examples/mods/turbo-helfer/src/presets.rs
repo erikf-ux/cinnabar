@@ -1,5 +1,6 @@
 //! Saved layouts and the settings file they live in.
 
+use crate::boost::Boost;
 use crate::model::{Key, PLAYER_SLOTS, Slot, View};
 use serde::{Deserialize, Serialize};
 
@@ -75,7 +76,8 @@ pub const MAX_ZOOM: f32 = 10.0;
 pub const MIN_SPEED: f32 = 2.0;
 pub const MAX_SPEED: f32 = 40.0;
 
-/// Everything the player chose. Files of older versions lack the newer fields.
+/// Everything the player chose. Files of older versions, and of Inventar-Helfer, which this mod
+/// continues, lack the newer fields.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -95,6 +97,7 @@ pub struct Settings {
     pub key_light: String,
     pub key_zoom: String,
     pub key_menu: String,
+    pub boost: Boost,
 }
 
 impl Default for Settings {
@@ -113,6 +116,7 @@ impl Default for Settings {
             key_light: "KeyG".into(),
             key_zoom: "KeyC".into(),
             key_menu: "KeyM".into(),
+            boost: Boost::default(),
         }
     }
 }
@@ -125,6 +129,7 @@ impl Settings {
         settings.speed = settings.speed.clamp(MIN_SPEED, MAX_SPEED);
         settings.gamma = settings.gamma.clamp(0.0, MAX_GAMMA);
         settings.zoom_level = settings.zoom_level.clamp(MIN_ZOOM, MAX_ZOOM);
+        settings.boost.sanitize();
         settings
     }
 

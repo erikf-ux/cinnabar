@@ -317,6 +317,7 @@ pub fn prepare_actor_render_frame(
             coverage,
             camera_subject,
             entity_distance: actor_distance,
+            limits: bodies::BodyLimits::of(&params.presentation.settings),
             animation_lod: Some(*params.animation_lod),
             poses: &mut state.poses,
             java_poses: &mut state.java_poses,
@@ -590,6 +591,7 @@ pub fn prepare_actor_render_frame(
         crate::dropped_items::DroppedItemFrame {
             partial_tick: step.partial_tick,
             entity_distance: params.presentation.settings.feel().entity_distance,
+            limit: params.presentation.settings.draw_limits().dropped_items,
             fishing_line_anchors: &fishing_line_anchors,
             carried_blocks: &carried_blocks,
             prepared_blocks: params

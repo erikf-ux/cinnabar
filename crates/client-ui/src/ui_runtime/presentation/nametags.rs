@@ -541,6 +541,7 @@ fn has_nametag_lines(
 }
 
 /// Selects the nearest on-screen labels after native eligibility, before applying the tag cap.
+/// `limit_blocks` hides tags beyond that many blocks; it never shows one further than usual.
 #[allow(
     clippy::too_many_arguments,
     reason = "Presentation bounds are supplied independently of actor eligibility."
@@ -554,6 +555,7 @@ pub fn project_nametags(
     picked_actor: Option<u64>,
     partial_tick: f32,
     show_players: bool,
+    limit_blocks: Option<u16>,
     mut admit: impl FnMut(&mut NametagAnchor) -> bool,
 ) -> Vec<NametagAnchor> {
     #[cfg(feature = "tracy")]
@@ -583,6 +585,9 @@ pub fn project_nametags(
         else {
             continue;
         };
+        if limit_blocks.is_some_and(|blocks| distance_squared > f32::from(blocks).powi(2)) {
+            continue;
+        }
         let actor_index = candidates.len();
         if let Some(slot) = actors.get_mut(actor_index) {
             *slot = Some(actor);

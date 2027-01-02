@@ -60,10 +60,15 @@ pub struct DrawLists {
 pub const MAX_DRAW_DISTANCE: f32 = 128.0;
 
 /// Uses the draw path's distance and guarded view cone without evaluating particle expressions.
-/// `relative` is the way from the eye to the particle.
-pub(super) fn particle_may_draw(view: &ParticleView, cos_limit: f32, relative: [f32; 3]) -> bool {
+/// `reach_sq` is the squared draw distance and `relative` the way from the eye to the particle.
+pub(super) fn particle_may_draw(
+    view: &ParticleView,
+    cos_limit: f32,
+    reach_sq: f32,
+    relative: [f32; 3],
+) -> bool {
     let distance_sq = dot(relative, relative);
-    !(distance_sq > MAX_DRAW_DISTANCE * MAX_DRAW_DISTANCE
+    !(distance_sq > reach_sq
         || (distance_sq > 4.0 && dot(relative, view.forward) < cos_limit * distance_sq.sqrt()))
 }
 
@@ -289,6 +294,7 @@ fn emit_emitter(
     emitter: &mut Emitter,
     view: &ParticleView,
     cos_limit: f32,
+    reach_sq: f32,
     out: &mut impl FnMut([f32; 3], ParticleInstance, Material),
     hides_box: &mut impl FnMut([f32; 3], [f32; 3]) -> bool,
     cave_hidden: &mut usize,
@@ -310,7 +316,7 @@ fn emit_emitter(
             (p.pos, p.remainder)
         };
         let relative = view.relative(position, remainder);
-        if !particle_may_draw(view, cos_limit, relative) {
+        if !particle_may_draw(view, cos_limit, reach_sq, relative) {
             continue;
         }
         if let Some(per_render) = &def.particle.per_render {
@@ -480,7 +486,7 @@ impl ParticleSystem {
         mut hides_box: impl FnMut([f32; 3], [f32; 3]) -> bool,
         lists: &mut DrawLists,
     ) {
-        let cos_limit = view.cos_limit();
+        let (cos_limit, reach_sq) = (view.cos_limit(), self.limits.draw_reach_sq());
         let mut scratch = std::mem::take(&mut self.draw_scratch);
         scratch.idle_frames = 0;
         lists.opaque.clear();
@@ -497,6 +503,7 @@ impl ParticleSystem {
                 emitter,
                 view,
                 cos_limit,
+                reach_sq,
                 &mut |relative, instance, material| match material {
                     Material::Alpha => lists.opaque.push(instance),
                     Material::Blend | Material::Add | Material::Custom(_) => {

@@ -28,6 +28,7 @@ fn route(kind: ActorStatusKind, fishing: Option<client_world::FishingHookPose>) 
         stream: &stream,
         mode: NetworkIdMode::Sequential,
         icons: None,
+        break_particles: true,
     };
     let mut system = system();
     route_notice(

@@ -12,11 +12,10 @@ use chunk_pipeline::WorldStream;
 use client_world::{ActorParticleOrigin, ActorStatusNotice, ParticleQueue};
 use particles::{
     Fluid, ITEM_ICON_PARTICLES, LevelParticle, ParticleSystem, ParticleWorld, SpawnRequest,
-    block_break_request, block_crack_request, burst_requests, classify_level_event,
-    crack_cadence_due, critical_hit_request, dragon_egg_teleport_requests, eating_item_request,
-    face_toward, fish_tease_cell, fish_tease_request, fish_trail_requests, fishing_bite_requests,
-    item_icon_request, named_request, native_request, parse_molang_variables, terrain_request,
-    tiles::item_tile, totem_activation_request,
+    burst_requests, classify_level_event, crack_cadence_due, critical_hit_request,
+    dragon_egg_teleport_requests, eating_item_request, fish_tease_cell, fish_tease_request,
+    fish_trail_requests, fishing_bite_requests, item_icon_request, native_request,
+    parse_molang_variables, terrain_request, tiles::item_tile, totem_activation_request,
 };
 use protocol::{ActorStatusKind, ParticleEvent, SpawnParticleEffectEvent};
 use render_scene::{
@@ -30,9 +29,7 @@ use super::actors::{
     queue_actor_particles, route_actor_particles,
 };
 use super::{
-    ambient::AmbientParticles,
-    cosmetics::CosmeticEmitters,
-    tiles::{BlockTile, block_tile},
+    ambient::AmbientParticles, cosmetics::CosmeticEmitters, tiles::block_tile,
     world_adapter::StreamParticleWorld,
 };
 use {
@@ -43,8 +40,11 @@ use {
     session_world::ClientWorld,
 };
 
+mod breaking;
 mod brush_dust;
 mod idle;
+mod limits;
+use breaking::{route_block_break, spawn_block_crack, spawn_mining_cracks};
 pub(crate) use brush_dust::LocalBrushDust;
 
 #[cfg(test)]
@@ -75,6 +75,10 @@ mod crack_tests;
 #[cfg(test)]
 #[path = "drive/fishing_tests.rs"]
 mod fishing_tests;
+
+#[cfg(test)]
+#[path = "drive/limits_tests.rs"]
+mod limits_tests;
 
 #[cfg(test)]
 #[path = "drive/worldless_tests.rs"]
@@ -136,13 +140,10 @@ impl ParticleInbox {
 #[derive(Resource, Clone)]
 pub(crate) struct ParticleIcons(pub(crate) Arc<RuntimeIconCatalog>);
 
-const MAX_CRACKING_BLOCKS: usize = 8;
 const MAX_QUEUED_INBOX: usize = 512;
-const MAX_RAIN_SPLASHES_PER_FRAME: usize = 64;
 const IDENTITY_BASIS: [[f32; 3]; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 
 const BLOCK_BREAK_EFFECT: &str = assets::facts::ParticleEffect::BlockDestruct.identifier();
-const RAIN_SPLASH_EFFECT: &str = assets::facts::ParticleEffect::RainSplashParticle.identifier();
 /// Height fraction of an actor's box where head-level effects originate.
 const HEAD_HEIGHT_FRACTION: f32 = 0.9;
 /// Height fraction of an actor's box where body-centred effects originate.
@@ -243,92 +244,8 @@ struct Routing<'a, 'w> {
     stream: &'a WorldStream,
     mode: NetworkIdMode,
     icons: Option<&'a RuntimeIconCatalog>,
-}
-
-/// Emits destruction particles using an already-resolved block tile.
-fn spawn_block_break(system: &mut ParticleSystem, block: [i32; 3], found: BlockTile) {
-    system.spawn_terrain(&block_break_request(
-        BLOCK_BREAK_EFFECT,
-        block,
-        found.tile,
-        found.tint,
-    ));
-}
-
-/// Records a break echo only after its texture has been resolved for rendering.
-///
-/// A local break can be predicted before the server's `LevelEventPacket` arrives. If its
-/// texture is unavailable, the local particle spawn is skipped and the packet must remain
-/// eligible to provide the authoritative effect.
-fn route_block_break(
-    system: &mut ParticleSystem,
-    routing: &Routing<'_, '_>,
-    echoes: &mut client_audio::audio::EchoLedger,
-    origin: client_audio::audio::EchoOrigin,
-    runtime_id: i32,
-    block: [i32; 3],
-    now: f64,
-) {
-    let found = block_tile(
-        system,
-        routing.stream,
-        routing.mode,
-        runtime_id as u32,
-        block,
-    );
-    if !admit_break_echo(echoes, origin, block, now, found.is_some()) {
-        return;
-    }
-    spawn_block_break(
-        system,
-        block,
-        found.expect("renderable break echo has a resolved block tile"),
-    );
-}
-
-/// Pairs only destruction effects that have a renderable texture with their server echo.
-fn admit_break_echo(
-    echoes: &mut client_audio::audio::EchoLedger,
-    origin: client_audio::audio::EchoOrigin,
-    block: [i32; 3],
-    now: f64,
-    renderable: bool,
-) -> bool {
-    renderable
-        && echoes.admit(
-            origin,
-            "break",
-            client_audio::audio::EchoSubject::Cell(block),
-            client_audio::audio::BLOCK_ECHO_SECONDS,
-            now,
-        )
-}
-
-/// Emits a local mining crack using the block currently in the world.
-fn spawn_crack(system: &mut ParticleSystem, routing: &Routing<'_, '_>, block: [i32; 3], face: u8) {
-    let Some(runtime_id) = routing.world.block_runtime_id(block) else {
-        return;
-    };
-    spawn_block_crack(system, routing, block, runtime_id, face);
-}
-
-/// Emits a crack for the supplied block identity, even if the world cell has since changed.
-fn spawn_block_crack(
-    system: &mut ParticleSystem,
-    routing: &Routing<'_, '_>,
-    block: [i32; 3],
-    runtime_id: u32,
-    face: u8,
-) {
-    if let Some(found) = block_tile(system, routing.stream, routing.mode, runtime_id, block) {
-        system.spawn_terrain(&block_crack_request(
-            BLOCK_BREAK_EFFECT,
-            block,
-            face,
-            found.tile,
-            found.tint,
-        ));
-    }
+    /// Whether blocks being mined and broken shed particles.
+    break_particles: bool,
 }
 
 fn spawn_item_icon(
@@ -650,34 +567,6 @@ fn local_bite_position(
     Some(bevy::math::Vec3::from_array(actor.eating_position()))
 }
 
-/// Hit pieces on the local player's target and on the nearest server-reported cracks.
-fn spawn_mining_cracks(
-    system: &mut ParticleSystem,
-    routing: &Routing<'_, '_>,
-    local_target: Option<([i32; 3], u8)>,
-    camera: [f32; 3],
-) {
-    if let Some((block, face)) = local_target {
-        spawn_crack(system, routing, block, face);
-    }
-    let snapshot = routing.stream.block_crack_snapshot();
-    let mut blocks: Vec<[i32; 3]> = snapshot
-        .entries
-        .iter()
-        .map(|crack| crack.position)
-        .filter(|block| local_target.is_none_or(|(local, _)| local != *block))
-        .collect();
-    let distance = |block: &[i32; 3]| -> f32 {
-        (0..3)
-            .map(|i| (block[i] as f32 + 0.5 - camera[i]).powi(2))
-            .sum()
-    };
-    blocks.sort_by(|a, b| distance(a).total_cmp(&distance(b)));
-    for block in blocks.into_iter().take(MAX_CRACKING_BLOCKS) {
-        spawn_crack(system, routing, block, face_toward(block, camera));
-    }
-}
-
 /// Moves actor-bound emitters with their actors; an emitter whose actor vanished stops.
 fn follow_bound_emitters(system: &mut ParticleSystem, stream: &WorldStream) {
     system.update_bound_emitters(|runtime_id| {
@@ -796,11 +685,13 @@ fn drive_particles(
         Some(&collisions),
         std::mem::take(&mut *scratch),
     );
+    let limits = limits::current(camera_settings.as_deref());
     let routing = Routing {
         world: &world,
         stream,
         mode,
         icons: icons.as_ref().map(|icons| &*icons.0),
+        break_particles: limits.break_particles,
     };
     let view = particle_view(&(*transform).into(), *camera_remainder, projection);
     let camera_position = transform.translation.to_array();
@@ -809,6 +700,7 @@ fn drive_particles(
         server_camera.as_deref(),
     );
     system.set_camera(camera_position);
+    system.set_limits(limits::particle_limits(&limits));
     ambient.drive(
         time.delta(),
         &view,
@@ -877,13 +769,7 @@ fn drive_particles(
         spawn_local_bite(&mut system, &routing, transform, first_person, cue);
     }
     if let Some(mut splashes) = splashes {
-        for position in splashes
-            .positions
-            .drain(..)
-            .take(MAX_RAIN_SPLASHES_PER_FRAME)
-        {
-            system.spawn(&named_request(RAIN_SPLASH_EFFECT, position, None));
-        }
+        limits::spawn_rain_splashes(&mut system, &mut splashes, limits.precipitation);
     }
     if crack_cadence_due(&mut crack_timer, time.delta_secs()) {
         let local_target = mining

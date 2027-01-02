@@ -25,6 +25,7 @@ fn unchanged_full_projection_reuses_on_and_off_screen_text_without_allocating() 
                 None,
                 1.0,
                 true,
+                None,
                 |tag| {
                     let visible = presentation.nametag_intersects_view(tag, clip, Quat::IDENTITY);
                     rejected += usize::from(!visible);
@@ -229,6 +230,7 @@ fn off_screen_near_actors_do_not_consume_the_tag_or_record_budgets() {
             None,
             1.0,
             true,
+            None,
             |_| true,
         );
         assert_eq!(unculled.len(), MAX_PRESENTED_NAMETAGS);
@@ -264,6 +266,7 @@ fn off_screen_near_actors_do_not_consume_the_tag_or_record_budgets() {
             None,
             1.0,
             true,
+            None,
             |tag| cache.intersects_view(tag, clip, rotation, &font, &mut layouts, None),
         );
         assert!(visible_candidates != 0);

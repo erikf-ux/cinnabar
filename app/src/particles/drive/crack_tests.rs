@@ -13,7 +13,7 @@ const BLOCK_COLOR: [u8; 4] = [240, 16, 16, 255];
 const OTHER_COLOR: [u8; 4] = [16, 16, 240, 255];
 
 /// Supplies two distinct block tiles without requiring a local asset carrier.
-fn stream(hashes: bool) -> WorldStream {
+pub(super) fn stream(hashes: bool) -> WorldStream {
     let visual = BlockVisual {
         native_material: assets::native_material::NativeMaterialFacts::Unresolved,
         faces: [0; 6],
@@ -83,16 +83,8 @@ fn stream(hashes: bool) -> WorldStream {
     )
 }
 
-/// Routes one packet through the app and advances its synthetic terrain emitter.
-fn route(stream: &WorldStream, event_id: i32, data: i32) -> ParticleSystem {
-    let registry = sim::CollisionRegistry::default();
-    let world = StreamParticleWorld::new(stream, &registry, None);
-    let routing = Routing {
-        world: &world,
-        stream,
-        mode: stream.network_id_mode(),
-        icons: None,
-    };
+/// A system that knows only the terrain effect of cracks and breaks.
+pub(super) fn system() -> ParticleSystem {
     let mut system = ParticleSystem::default();
     assert!(system.register_effect(
         br#"{"particle_effect":{"description":{"identifier":"minecraft:block_destruct",
@@ -102,6 +94,21 @@ fn route(stream: &WorldStream, event_id: i32, data: i32) -> ParticleSystem {
         "minecraft:particle_lifetime_expression":{"max_lifetime":1},
         "minecraft:particle_appearance_billboard":{"size":[0.05,0.05]}}}}"#
     ));
+    system
+}
+
+/// Routes one packet through the app and advances its synthetic terrain emitter.
+fn route(stream: &WorldStream, event_id: i32, data: i32) -> ParticleSystem {
+    let registry = sim::CollisionRegistry::default();
+    let world = StreamParticleWorld::new(stream, &registry, None);
+    let routing = Routing {
+        world: &world,
+        stream,
+        mode: stream.network_id_mode(),
+        icons: None,
+        break_particles: true,
+    };
+    let mut system = system();
     route_level_event(
         &mut system,
         &routing,

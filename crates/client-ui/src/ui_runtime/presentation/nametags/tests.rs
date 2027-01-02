@@ -392,6 +392,7 @@ fn projected_tags_keep_mount_names_and_hide_only_their_score() {
             None,
             1.0,
             true,
+            None,
             |_| true,
         )
     };
@@ -846,6 +847,7 @@ fn projection_limits_extraction_to_the_nearest_tags_and_reuses_their_text() {
             None,
             0.5,
             show_players,
+            None,
             |_| true,
         )
     };

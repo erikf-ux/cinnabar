@@ -106,20 +106,54 @@ fn each_slot_admits_at_most_one_frame_however_often_admission_is_asked() {
 
 #[test]
 fn background_states_cap_the_requested_rate() {
+    let effective =
+        |requested, activity| effective_frame_rate(requested, activity, FrameRate::unfocused(None));
     let fast = FrameRate::from_hz(240);
     let slow = FrameRate::from_hz(10);
-    assert_eq!(effective_frame_rate(fast, WindowActivity::Focused), fast);
-    assert_eq!(effective_frame_rate(None, WindowActivity::Focused), None);
+    assert_eq!(effective(fast, WindowActivity::Focused), fast);
+    assert_eq!(effective(None, WindowActivity::Focused), None);
     assert_eq!(
-        effective_frame_rate(fast, WindowActivity::Unfocused),
+        effective(fast, WindowActivity::Unfocused),
         Some(UNFOCUSED_FRAME_RATE)
     );
     assert_eq!(
-        effective_frame_rate(None, WindowActivity::Occluded),
+        effective(None, WindowActivity::Occluded),
         Some(OCCLUDED_FRAME_RATE)
     );
-    assert_eq!(effective_frame_rate(slow, WindowActivity::Unfocused), slow);
+    assert_eq!(effective(slow, WindowActivity::Unfocused), slow);
     assert!(OCCLUDED_FRAME_RATE < UNFOCUSED_FRAME_RATE);
+}
+
+#[test]
+fn a_chosen_background_limit_only_replaces_the_unfocused_cap() {
+    let hz = FrameRate::from_hz;
+    let chosen = FrameRate::unfocused(Some(240));
+    for (requested, activity, expected) in [
+        (None, WindowActivity::Unfocused, hz(240)),
+        (hz(144), WindowActivity::Unfocused, hz(144)),
+        (hz(144), WindowActivity::Focused, hz(144)),
+        (None, WindowActivity::Focused, None),
+        (None, WindowActivity::Occluded, Some(OCCLUDED_FRAME_RATE)),
+    ] {
+        assert_eq!(
+            effective_frame_rate(requested, activity, chosen),
+            expected,
+            "{requested:?} {activity:?}"
+        );
+    }
+}
+
+/// A slower cadence would delay the 20 Hz tick that services input and network.
+#[test]
+fn background_limits_never_fall_below_the_tick_rate() {
+    for (limit, expected) in [(0, 20), (5, 20), (19, 20), (20, 20), (21, 21), (240, 240)] {
+        assert_eq!(
+            Some(FrameRate::unfocused(Some(limit))),
+            FrameRate::from_hz(expected),
+            "{limit}"
+        );
+    }
+    assert_eq!(FrameRate::unfocused(None), UNFOCUSED_FRAME_RATE);
 }
 
 #[test]

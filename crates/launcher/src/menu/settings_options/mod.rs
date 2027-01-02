@@ -147,6 +147,13 @@ impl SettingsOptions {
         })
     }
 
+    /// The value a captured option stands for: its choice, or the live default without one.
+    pub fn preferred_value(&self, preference: OptionPreference) -> i32 {
+        preference
+            .value
+            .unwrap_or_else(|| self.option_default(&SETTINGS_OPTIONS[preference.index]))
+    }
+
     /// Restores a captured option exactly, preserving an untouched or legacy preference.
     pub fn restore_option_preference(&mut self, preference: OptionPreference) -> bool {
         let option = SETTINGS_OPTIONS[preference.index];

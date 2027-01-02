@@ -24,6 +24,7 @@ The pages below come from the WIT contract. Grants authorize calls; importing an
 - [Packet link](packet-link.md)
 - [Packet relay](packet-relay.md)
 - [Panel](panel.md)
+- [Performance](performance.md)
 - [Permissions](permissions.md)
 - [Player state](player-state.md)
 - [Presentation](presentation.md)

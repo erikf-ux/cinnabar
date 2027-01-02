@@ -41,18 +41,35 @@ pub fn drawn_bodies(frame: &ActorRenderFrame, session_id: Option<u64>, out: &mut
 /// Rebuilds the caster list into `staging` and publishes it, returning whether the list changed;
 /// an unchanged list keeps the scene's revision. Rigged actors cast only if `drawn_bodies` (sorted) holds their bodies; dropped
 /// items, drawn outside the rig frame, are admitted as actors are, within the Entity Distance
-/// setting, and culled by volume.
+/// setting and the local limit on drawn items, and culled by volume. Without actor shadows the list
+/// is empty.
 pub fn publish_entity_shadows(
     stream: Option<&WorldStream>,
     partial_tick: f32,
     local: Option<LocalShadowSource>,
-    (view, entity_distance): (Option<ActorCullView>, render_api::EntityDistance),
+    (view, entity_distance, limits): (
+        Option<ActorCullView>,
+        render_api::EntityDistance,
+        render_api::DrawLimits,
+    ),
     drawn_bodies: &[u64],
     staging: &mut Vec<EntityShadow>,
     scene: &mut EntityShadowScene,
 ) -> bool {
     staging.clear();
-    if let Some(stream) = stream {
+    if let Some(stream) = stream.filter(|_| limits.actor_shadows) {
+        // The same choice item publication makes, so a hidden item leaves no shadow behind.
+        let drawn_items = limits.dropped_items.map(|limit| {
+            let mut items = Vec::new();
+            stream
+                .authority()
+                .dropped_items_into(partial_tick, &mut items);
+            crate::dropped_items::retain_near(&mut items, view, entity_distance, Some(limit));
+            items
+                .iter()
+                .map(|item| item.runtime_id)
+                .collect::<std::collections::HashSet<_>>()
+        });
         for caster in stream.authority().actor_shadow_casters(partial_tick) {
             let local = local.filter(|local| local.runtime_id == caster.runtime_id);
             if local.is_some_and(|local| {
@@ -73,11 +90,16 @@ pub fn publish_entity_shadows(
             });
             let admitted = if local.is_some() || item {
                 let player = local.is_some();
-                view.is_none_or(|view| {
-                    let camera = view.camera_position.to_array();
-                    (player || within_entity_distance(shadow.feet, camera, entity_distance))
-                        && volume_may_be_visible(&shadow, player, view)
-                })
+                let drawn = player
+                    || drawn_items
+                        .as_ref()
+                        .is_none_or(|items| items.contains(&caster.runtime_id));
+                drawn
+                    && view.is_none_or(|view| {
+                        let camera = view.camera_position.to_array();
+                        (player || within_entity_distance(shadow.feet, camera, entity_distance))
+                            && volume_may_be_visible(&shadow, player, view)
+                    })
             } else {
                 drawn_bodies.binary_search(&caster.runtime_id).is_ok()
             };
@@ -148,17 +170,20 @@ pub fn drive_entity_shadows(
             camera_position: transform.translation,
             max_distance: render_model::MAX_ACTOR_RENDER_DISTANCE_BLOCKS,
         });
-    crate::entity_shadows::drawn_bodies(
-        &frame,
-        stream.map(|stream| stream.authority().actor_session_id()),
-        &mut drawn,
-    );
+    let limits = *settings.draw_limits();
+    if limits.actor_shadows {
+        crate::entity_shadows::drawn_bodies(
+            &frame,
+            stream.map(|stream| stream.authority().actor_session_id()),
+            &mut drawn,
+        );
+    }
     // The scene is extracted whenever it counts as changed, so only a new caster list marks it.
     if crate::entity_shadows::publish_entity_shadows(
         stream,
         partial_tick.0,
         local,
-        (view, settings.feel().entity_distance),
+        (view, settings.feel().entity_distance, limits),
         &drawn,
         &mut staging,
         scene.bypass_change_detection(),

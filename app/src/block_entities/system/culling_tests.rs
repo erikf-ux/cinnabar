@@ -1,6 +1,9 @@
 use render_model::{ChestModel, ChestPair, ChestVariant, Facing};
 
-use super::super::super::describe::{HeldItem, PlantBlock};
+use super::super::{
+    super::describe::{HeldItem, PlantBlock},
+    SCAN_RADIUS_BLOCKS,
+};
 use super::*;
 
 const GENERATION: u64 = 7;
@@ -55,6 +58,29 @@ fn admit_all(
         work.admit(culling, &mut frustum, bounds);
     }
     work
+}
+
+/// A limit brings decorations nearer and never beds, beacons or portals, and a limit past the
+/// usual distance changes nothing.
+#[test]
+fn a_block_entity_limit_spares_landmarks() {
+    let [chest, table, conduit, portal] = templates();
+    let beacon = Template::Beacon {
+        levels_reported: true,
+    };
+    let bed = Template::Static(render_model::BlockEntityKind::Bed(render_model::BedModel {
+        color: "red",
+        head: true,
+        direction: 1,
+    }));
+    for template in [&chest, &table, &conduit] {
+        assert_eq!(reach_blocks(template, None), SCAN_RADIUS_BLOCKS);
+        assert_eq!(reach_blocks(template, Some(24)), 24.0);
+        assert_eq!(reach_blocks(template, Some(200)), SCAN_RADIUS_BLOCKS);
+    }
+    for template in [&portal, &beacon, &bed] {
+        assert_eq!(reach_blocks(template, Some(24)), SCAN_RADIUS_BLOCKS);
+    }
 }
 
 /// Entities in sections the current cave graph never reached cost no model or text preparation.

@@ -7,7 +7,7 @@ use protocol::{ItemRegistryEvent, NetworkItemStack};
 use server_experience::screen::{GuiSize, Rect, ScreenLayout, Value};
 use std::collections::BTreeMap;
 
-/// A packed Inventar-Helfer; its tests skip without one.
+/// A packed Turbo-Helfer; its tests skip without one.
 const HELPER_ENV: &str = "CINNABAR_TEST_INVENTORY_HELPER";
 
 fn item(identifier: &str, count: u16, id: i32) -> NetworkItemStack {
@@ -124,7 +124,7 @@ impl Game {
             ModHost::load_snapshot_with_grants(&dir.join("helper.wasm"), &bytes, grants).unwrap();
         assert!(
             host.package()
-                .is_some_and(|package| package.id == "inventar_helfer")
+                .is_some_and(|package| package.id == "turbo_helfer")
         );
         let (player, ui) = chest();
         let screen = ScreenLayout {
@@ -178,6 +178,13 @@ impl Game {
         self.host.gamma()
     }
 
+    /// Lets the menu rest until what it changed is saved and applied.
+    fn settle(&mut self) {
+        for _ in 0..30 {
+            self.play(&[], Vec::new());
+        }
+    }
+
     fn view(&mut self) -> mod_host::ContainerSnapshot {
         snapshot(&mut self.kinds, &self.player, &self.ui).unwrap()
     }
@@ -197,7 +204,7 @@ impl Game {
         let index = index.unwrap_or_else(|| panic!("{label} in {:?}", self.labels()));
         self.host
             .dispatch(vec![ModEvent::Action {
-                id: "inventar_helfer.button".into(),
+                id: "turbo_helfer.button".into(),
                 index: Some(index as u32),
             }])
             .unwrap();
@@ -250,7 +257,7 @@ impl Game {
 #[test]
 fn the_packed_helper_sorts_saves_and_rebuilds_a_real_inventory() {
     let Some(mut game) = Game::new() else {
-        eprintln!("skipping: set {HELPER_ENV} to a packed Inventar-Helfer");
+        eprintln!("skipping: set {HELPER_ENV} to a packed Turbo-Helfer");
         return;
     };
     let before = contents(&game.view());
@@ -364,7 +371,7 @@ fn the_packed_helper_draws_its_buttons_beside_the_inventory() {
             game.click("Preset 1");
             game.host
                 .dispatch(vec![ModEvent::TextChanged {
-                    control: "inventar_helfer.name".into(),
+                    control: "turbo_helfer.name".into(),
                     text: "PvP".into(),
                 }])
                 .unwrap();
@@ -380,7 +387,7 @@ fn the_packed_helper_draws_its_buttons_beside_the_inventory() {
         let buttons: Vec<_> = overlay
             .hits
             .iter()
-            .filter(|hit| hit.pressed.as_deref() == Some("inventar_helfer.button"))
+            .filter(|hit| hit.pressed.as_deref() == Some("turbo_helfer.button"))
             .collect();
         assert_eq!(buttons.len(), game.labels().len());
         for button in buttons {
@@ -507,7 +514,9 @@ fn the_packed_helper_lays_out_another_teams_wool_and_the_best_sword() {
         if slow {
             game.play(&["KeyM"], Vec::new());
             // A quarter of the way along the pace slider: about eleven clicks a second.
-            Menu::new().click(&mut game, 8, 0.25);
+            let mut menu = Menu::new();
+            menu.click(&mut game, "page_3", 0.5);
+            menu.click(&mut game, "speed", 0.25);
             game.play(&["KeyM"], Vec::new());
         }
         game.click("Preset 1");
@@ -546,7 +555,9 @@ fn the_packed_helper_swipes_whole_rows_into_the_chest() {
     game.click("Kiste sortieren");
     game.frames(200, None);
     game.play(&["KeyM"], Vec::new());
-    Menu::new().click(&mut game, 8, 0.0);
+    let mut menu = Menu::new();
+    menu.click(&mut game, "page_3", 0.5);
+    menu.click(&mut game, "speed", 0.0);
     game.play(&["KeyM"], Vec::new());
     // Different ones: a second stack of an item waits until the server has answered the first.
     let registry = protocol::vanilla_item_registry();
@@ -725,8 +736,11 @@ impl Menu {
             .collect()
     }
 
-    /// Clicks `share` of the way along a control and returns the brightness after it.
-    fn click(&mut self, game: &mut Game, control: usize, share: f32) -> Option<f32> {
+    /// Clicks `share` of the way along the control `id` and returns the brightness after it.
+    fn click(&mut self, game: &mut Game, id: &str, share: f32) -> Option<f32> {
+        let panel = game.host.panel().unwrap();
+        let control = panel.controls.iter().position(|control| control.id() == id);
+        let control = control.unwrap();
         let [x, y, w, h] = self.draw(game, None)[&format!("mod.control:{control}")];
         let at = [x + w * share, y + h / 2.0];
         let mod_ui = self.presentation.mod_ui_mut();
@@ -763,21 +777,22 @@ fn the_packed_helper_opens_its_menu_and_lights_up_the_dark() {
 
     let mut menu = Menu::new();
     let places = menu.draw(&game, Some("menu"));
-    let controls = places.keys().filter(|key| key.starts_with("mod.control:"));
-    assert_eq!(controls.count(), 12);
-    for [x, y, w, h] in places.values() {
-        assert!(*x >= 0.0 && *y >= 0.0 && x + w <= 1280.0 && y + h <= 800.0);
-    }
-    assert_eq!(menu.click(&mut game, 0, 0.5), Some(1500.0));
-    let half = menu.click(&mut game, 1, 0.5).unwrap();
+    assert!(places.contains_key("mod.close"));
+    menu.click(&mut game, "page_4", 0.5);
+    menu.draw(&game, Some("menu-view"));
+    assert_eq!(menu.click(&mut game, "light", 0.5), Some(1500.0));
+    let half = menu.click(&mut game, "gamma", 0.5).unwrap();
     assert!((700.0..=800.0).contains(&half), "{half}");
     // The inventory buttons go and come back with their switch.
     assert!(game.host.screens().overlay.is_some());
-    menu.click(&mut game, 4, 0.5);
+    menu.click(&mut game, "page_3", 0.5);
+    menu.draw(&game, Some("menu-inventory"));
+    menu.click(&mut game, "buttons", 0.5);
     assert!(game.host.screens().overlay.is_none());
-    menu.click(&mut game, 4, 0.5);
+    menu.click(&mut game, "buttons", 0.5);
     // Fullbright moves to L; the menu waits for the key and takes no other action from it.
-    menu.click(&mut game, 9, 0.5);
+    menu.click(&mut game, "page_4", 0.5);
+    menu.click(&mut game, "key_light", 0.5);
     assert!(game.host.panel().unwrap().capture_key);
     game.play(&["KeyL"], Vec::new());
     assert!(!game.host.panel().unwrap().capture_key);
@@ -785,11 +800,105 @@ fn the_packed_helper_opens_its_menu_and_lights_up_the_dark() {
     game.play(&["KeyM"], Vec::new());
     assert!(!game.host.panel_open());
 
+    // Closing the menu saves what was still waiting.
+    game.play(&[], Vec::new());
     let mut again = game.restarted();
     assert!(again.labels().contains(&"Preset 6".into()));
     assert_eq!(again.play(&[], Vec::new()), Some(half));
     assert_eq!(again.play(&["KeyG"], Vec::new()), Some(half));
     assert_eq!(again.play(&["KeyL"], Vec::new()), None);
+}
+
+/// Every page shows its own controls inside the window, and what they choose reaches the game:
+/// at once for a click, once it rests for a slider, and again after a restart.
+#[test]
+fn the_packed_helper_runs_the_game_at_the_chosen_performance() {
+    use mod_host::performance::{Helpers, Omissions};
+    let Some(mut game) = Game::new() else {
+        return;
+    };
+    // The first start keeps the game's own picture and render distance.
+    let options = *game.host.performance().unwrap();
+    assert_eq!(options.omit, Omissions::empty());
+    assert_eq!(options.keep, Helpers::OCCLUSION_CULLING);
+    assert_eq!(options.render_distance, None);
+
+    game.play(&["KeyM"], Vec::new());
+    let mut menu = Menu::new();
+    let mut seen = 0;
+    for page in 0..5 {
+        menu.click(&mut game, &format!("page_{page}"), 0.5);
+        let places = menu.draw(&game, Some(&format!("menu-page-{page}")));
+        seen += places
+            .keys()
+            .filter_map(|key| key.strip_prefix("mod.control:")?.parse::<usize>().ok())
+            .filter(|control| *control >= 5)
+            .count();
+        for [x, y, w, h] in places.values() {
+            assert!(*x >= 0.0 && *y >= 0.0 && x + w <= 1280.0 && y + h <= 800.0);
+        }
+    }
+    assert_eq!(seen, game.host.panel().unwrap().controls.len() - 5);
+
+    menu.click(&mut game, "page_0", 0.5);
+    menu.click(&mut game, "profile", 0.5);
+    game.settle();
+    let options = *game.host.performance().unwrap();
+    assert!(
+        options
+            .omit
+            .contains(Omissions::CLOUDS | Omissions::ACTOR_SHADOWS)
+    );
+    assert_eq!((options.players, options.render_distance), (Some(50), None));
+    // A slider that still moves asks the server for nothing yet.
+    menu.click(&mut game, "view", 0.5);
+    for _ in 0..10 {
+        game.play(&[], Vec::new());
+    }
+    assert_eq!(game.host.performance().unwrap().render_distance, None);
+    game.settle();
+    assert_eq!(game.host.performance().unwrap().render_distance, Some(34));
+    menu.click(&mut game, "page_1", 0.5);
+    menu.click(&mut game, "clouds", 0.5);
+    game.settle();
+    assert!(
+        !game
+            .host
+            .performance()
+            .unwrap()
+            .omit
+            .contains(Omissions::CLOUDS)
+    );
+    let chosen = *game.host.performance().unwrap();
+
+    let mut again = game.restarted();
+    assert_eq!(again.host.performance(), Some(&chosen));
+    again.play(&["KeyM"], Vec::new());
+    let mut menu = Menu::new();
+    menu.click(&mut again, "boost", 0.5);
+    again.settle();
+    assert!(again.host.performance().is_none());
+}
+
+/// Whatever frame the menu is in, it stays within what a frame allows.
+#[test]
+fn the_packed_helper_keeps_its_menu_cheap() {
+    let Some(mut game) = Game::new() else {
+        return;
+    };
+    for _ in 0..6 {
+        game.click("+ Preset");
+        game.frames(1, None);
+    }
+    game.play(&["KeyM"], Vec::new());
+    let mut menu = Menu::new();
+    for step in 0..40 {
+        menu.click(&mut game, "view", step as f32 / 40.0);
+    }
+    for _ in 0..180 {
+        game.play(&[], Vec::new());
+    }
+    assert!(game.host.panel_open());
 }
 
 /// The slowest pace makes two clicks a second and still finishes the same work.
@@ -799,7 +908,9 @@ fn the_packed_helper_sorts_at_the_pace_set_in_its_menu() {
         return;
     };
     game.play(&["KeyM"], Vec::new());
-    Menu::new().click(&mut game, 8, 0.0);
+    let mut menu = Menu::new();
+    menu.click(&mut game, "page_3", 0.5);
+    menu.click(&mut game, "speed", 0.0);
     game.play(&["KeyM"], Vec::new());
     game.click("Kiste sortieren");
     let start = std::time::Instant::now();

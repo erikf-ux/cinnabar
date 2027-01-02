@@ -1,13 +1,11 @@
 //! Fixed-tick potion swirls around mobs and players with visible status effects.
 
-use assets::facts::{
-    ParticleEffect::{
-        self, InfestedAmbient, InfestedEmitter, MobspellAmbient, MobspellEmitter, OozingAmbient,
-        OozingEmitter, RaidOmenAmbient, RaidOmenEmitter, TrialOmenAmbient, TrialOmenEmitter,
-        WeavingAmbient, WeavingEmitter, WindChargedAmbient, WindChargedEmitter,
-    },
-    entity::NativeEntityClass,
+use assets::facts::ParticleEffect::{
+    self, InfestedAmbient, InfestedEmitter, MobspellAmbient, MobspellEmitter, OozingAmbient,
+    OozingEmitter, RaidOmenAmbient, RaidOmenEmitter, TrialOmenAmbient, TrialOmenEmitter,
+    WeavingAmbient, WeavingEmitter, WindChargedAmbient, WindChargedEmitter,
 };
+use assets::facts::entity::NativeEntityClass;
 use protocol::{ActorMetadataValue, SpawnParticleEffectEvent};
 use protocol_ids::{ActorDataKey, ActorFlag};
 
@@ -93,7 +91,7 @@ static EFFECT_SWIRLS: [EffectSwirl; 38] = [
 
 /// Whether the server lists visible effects on an actor whose class draws them.
 pub(super) fn shows_mob_effects(actor: &ActorSnapshot) -> bool {
-    ticks_as_mob(actor) && VisibleEffects::of(actor).is_some_and(|effects| effects.0 != 0)
+    actor.is_mob() && VisibleEffects::of(actor).is_some_and(|effects| effects.0 != 0)
 }
 
 /// The visible effects synced for one actor: effect IDs with their ambient bits, in metadata order.
@@ -131,18 +129,22 @@ impl Iterator for VisibleEffects {
     }
 }
 
-/// Excludes the native classes that are not mobs. Custom actors count as mobs.
-fn ticks_as_mob(actor: &ActorSnapshot) -> bool {
-    use NativeEntityClass::*;
-    if actor.entity_fact.projectile {
-        return false;
-    }
-    match actor.entity_fact.native_class {
-        Unresolved | Ordinary | Player | Horse | Creeper | EnderDragon | Wolf | Sheep
-        | Tropicalfish | Shulker | HappyGhast | Camel | Wither => true,
-        Arrow | Boat | Minecart | EnderCrystal | FallingBlock | Tnt | Painting | FishingHook
-        | LightningBolt | Item | XpOrb | SplashPotion | LingeringPotion | DragonFireball
-        | FireworksRocket | AreaEffectCloud | ThrownTrident => false,
+impl ActorSnapshot {
+    /// Whether this is a player, an animal or a monster. Custom actors count as mobs; vehicles,
+    /// projectiles, experience orbs and other things do not.
+    #[must_use]
+    pub fn is_mob(&self) -> bool {
+        use NativeEntityClass::*;
+        if self.entity_fact.projectile {
+            return false;
+        }
+        match self.entity_fact.native_class {
+            Unresolved | Ordinary | Player | Horse | Creeper | EnderDragon | Wolf | Sheep
+            | Tropicalfish | Shulker | HappyGhast | Camel | Wither => true,
+            Arrow | Boat | Minecart | EnderCrystal | FallingBlock | Tnt | Painting
+            | FishingHook | LightningBolt | Item | XpOrb | SplashPotion | LingeringPotion
+            | DragonFireball | FireworksRocket | AreaEffectCloud | ThrownTrident => false,
+        }
     }
 }
 

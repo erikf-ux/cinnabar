@@ -56,12 +56,21 @@ pub(super) fn animation_view(
         })
 }
 
-/// Stops animating non-players past the drawn entity distance; players are unaffected.
+/// Players this near the camera animate whatever the player distance, since a spectated player,
+/// and one riding or carrying the local player, is drawn or held at any distance.
+const ANIMATED_NEARBY_BLOCKS: f32 = 16.0;
+
+/// Stops animating non-players past the drawn entity distance and other players past `players`
+/// blocks, the distance they are drawn at.
 pub(super) fn limit_entities(
     view: actor_animation::ActorAnimationView,
     distance: render_api::EntityDistance,
+    players: f32,
 ) -> actor_animation::ActorAnimationView {
     actor_animation::ActorAnimationView {
+        player_distance: view
+            .player_distance
+            .min(players.max(ANIMATED_NEARBY_BLOCKS)),
         entity_radius: distance.scale(view.entity_radius),
         ..view
     }

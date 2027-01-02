@@ -10,6 +10,9 @@ pub struct AudioSettings {
     volumes: [f32; AudioCategory::COUNT],
     /// Skips definitions marked `load_on_low_memory: false`.
     pub low_memory: bool,
+    /// Keeps fewer decoded sounds in memory. The same sounds play, but rarely heard ones are
+    /// decoded again.
+    pub save_memory: bool,
 }
 
 impl Default for AudioSettings {
@@ -17,6 +20,7 @@ impl Default for AudioSettings {
         Self {
             volumes: [1.0; AudioCategory::COUNT],
             low_memory: false,
+            save_memory: false,
         }
     }
 }

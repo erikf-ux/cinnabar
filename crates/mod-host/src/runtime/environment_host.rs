@@ -36,10 +36,12 @@ impl cinnabar::extension::environment::Host for State {
         if !self.grants.fullbright {
             return Ok(Err("fullbright capability denied".into()));
         }
-        if percent.is_some_and(|value| !(0.0..=mod_api::MAX_GAMMA_PERCENT).contains(&value)) {
+        if percent
+            .is_some_and(|value| !(0.0..=mod_api::presentation::MAX_GAMMA_PERCENT).contains(&value))
+        {
             return Ok(Err(format!(
                 "gamma must be 0 to {} percent",
-                mod_api::MAX_GAMMA_PERCENT
+                mod_api::presentation::MAX_GAMMA_PERCENT
             )));
         }
         self.environment.pending_gamma = Some(percent);

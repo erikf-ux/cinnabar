@@ -106,6 +106,46 @@ fn engine_with_encoded_files(
     (AudioEngine::new(Some(bank)), path)
 }
 
+/// Saving memory frees cached sounds on the next pump without touching what plays or may play.
+#[test]
+fn saving_memory_empties_the_cache_under_a_playing_sound() {
+    let mut normal_only = definition("random.pop", "player");
+    normal_only.alternatives[0].load_on_low_memory = Some(false);
+    let mut engine = engine_with_definitions(vec![normal_only]);
+    let mut settings = AudioSettings::default();
+    engine.enqueue(SoundRequest::new("random.pop"));
+    let mut started = engine.pump(None, 0.0, &settings);
+    let source = &mut started[0];
+    assert!(source.next().is_some());
+    // Filler shared by every entry, each charged 10 MiB.
+    let filler = Arc::new(Pcm {
+        channels: 1,
+        rate: 48_000,
+        samples: vec![0; 5 * 1024 * 1024].into(),
+    });
+    let bank = engine.bank.as_mut().unwrap();
+    for name in ["old", "newer", "newest"] {
+        bank.insert_test_pcm(name, Arc::clone(&filler));
+    }
+    let pop = bank.cached("sounds/random.pop").unwrap();
+
+    settings.save_memory = true;
+    engine.pump(None, 0.0, &settings);
+    let bank = engine.bank.as_mut().unwrap();
+    assert!(bank.cached("sounds/random.pop").is_none() && bank.cached("old").is_none());
+    assert!(bank.cached("newer").is_some() && bank.cached("newest").is_some());
+    assert!(engine.voices[0].shared.playing());
+    assert!(
+        source.count() >= pop.samples.len() / 2,
+        "the voice plays on"
+    );
+
+    let bank = engine.bank.as_mut().unwrap();
+    bank.insert_test_pcm("sounds/random.pop", pop);
+    engine.enqueue(SoundRequest::new("random.pop"));
+    assert_eq!(engine.pump(None, 0.0, &settings).len(), 1);
+}
+
 /// A first play queues a background decode instead of decoding inside the frame.
 #[test]
 fn undecoded_sounds_start_on_a_later_pump() {

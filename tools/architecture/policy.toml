@@ -686,8 +686,8 @@ allowed_dependencies = ["experience-sdk", "mod-api"]
 forbidden_dependencies = ["protocol", "world"]
 
 [[crates]]
-name = "inventar-helfer-mod"
-path = "examples/mods/inventar-helfer"
+name = "turbo-helfer-mod"
+path = "examples/mods/turbo-helfer"
 allowed_dependencies = ["experience-sdk", "mod-api"]
 forbidden_dependencies = ["protocol", "world"]
 

@@ -1,5 +1,5 @@
 {
-  "namespace": "inventar_helfer",
+  "namespace": "turbo_helfer",
   "overlay": {
     "type": "stack_panel",
     "orientation": "horizontal",
@@ -32,7 +32,7 @@
           ],
           "controls": [
             {
-              "column@inventar_helfer.column": {}
+              "column@turbo_helfer.column": {}
             }
           ]
         }
@@ -59,7 +59,7 @@
     ],
     "controls": [
       {
-        "name@inventar_helfer.name": {}
+        "name@turbo_helfer.name": {}
       },
       {
         "list": {
@@ -73,13 +73,13 @@
           "factory": {
             "name": "rows",
             "control_ids": {
-              "row": "@inventar_helfer.slot"
+              "row": "@turbo_helfer.slot"
             }
           }
         }
       },
       {
-        "status@inventar_helfer.status": {}
+        "status@turbo_helfer.status": {}
       }
     ]
   },
@@ -91,7 +91,7 @@
     ],
     "controls": [
       {
-        "button@inventar_helfer.row": {
+        "button@turbo_helfer.row": {
           "anchor_from": "top_left",
           "anchor_to": "top_left"
         }
@@ -110,7 +110,7 @@
     "button_mappings": [
       {
         "from_button_id": "button.menu_select",
-        "to_button_id": "inventar_helfer.button",
+        "to_button_id": "turbo_helfer.button",
         "mapping_type": "pressed"
       }
     ],
@@ -329,7 +329,7 @@
       "100%",
       14
     ],
-    "text_box_name": "inventar_helfer.name",
+    "text_box_name": "turbo_helfer.name",
     "max_length": 14,
     "text_control": "display",
     "button_mappings": [

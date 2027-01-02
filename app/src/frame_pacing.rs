@@ -17,11 +17,9 @@ use bevy::{
 };
 use render::FramePacing;
 use render_api::FrameRateLimit;
-#[cfg(any(target_os = "macos", target_os = "ios", test))]
-use render_model::FrameRate;
 use render_model::{
-    DisplayTiming, FrameRateContext, PresentationIntent, WindowActivity, effective_frame_rate,
-    frame_rate_target,
+    DisplayTiming, FrameRate, FrameRateContext, PresentationIntent, WindowActivity,
+    effective_frame_rate, frame_rate_target,
 };
 
 use crate::present_mode::{DisplayRefresh, PresentModeRuntime};
@@ -71,6 +69,13 @@ impl FramePacingEnvironment<'_> {
     }
 }
 
+/// The player's frame-rate limit in hertz while the window is visible without focus. `None`, like
+/// a missing resource, keeps the default; [`FrameRate::unfocused`] raises values that are too low.
+#[derive(Resource, Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct BackgroundFrameRate(pub Option<u16>);
+
+impl session_scope::ProcessScoped for BackgroundFrameRate {}
+
 /// Session inputs to the cadence that the saved settings do not carry.
 #[derive(Resource, Debug)]
 pub(crate) struct FramePacingRuntime {
@@ -79,7 +84,10 @@ pub(crate) struct FramePacingRuntime {
     ignore_window_state: bool,
     /// Fixed-clock recordings lift pacing.
     suspended: bool,
+    /// The platform's last occlusion report, which Windows never sends.
     occluded: bool,
+    /// Whether the client area is empty, as Windows reports for a minimized window.
+    minimized: bool,
 }
 
 impl FramePacingRuntime {
@@ -88,6 +96,7 @@ impl FramePacingRuntime {
             ignore_window_state,
             suspended: false,
             occluded: false,
+            minimized: false,
         }
     }
 
@@ -102,8 +111,9 @@ impl FramePacingRuntime {
         self.ignore_window_state || self.suspended
     }
 
+    /// Whether nothing of the window can be seen: it is covered or minimized.
     pub(crate) fn occluded(&self) -> bool {
-        self.occluded
+        self.occluded || self.minimized
     }
 
     fn pacing(
@@ -113,11 +123,12 @@ impl FramePacingRuntime {
         limit: FrameRateLimit,
         display: DisplayTiming,
         focused: bool,
+        unfocused: FrameRate,
         context: FrameRateContext,
     ) -> FramePacing {
         let activity = if self.ignore_window_state {
             WindowActivity::Focused
-        } else if self.occluded {
+        } else if self.occluded() {
             WindowActivity::Occluded
         } else if focused {
             WindowActivity::Focused
@@ -126,7 +137,7 @@ impl FramePacingRuntime {
         };
         let requested = frame_rate_target(intent, limit, display, context);
         let rate = (!self.suspended)
-            .then(|| effective_frame_rate(requested, activity))
+            .then(|| effective_frame_rate(requested, activity, unfocused))
             .flatten();
         FramePacing {
             rate,
@@ -151,7 +162,7 @@ impl FramePacingRuntime {
     ) -> Option<FrameRate> {
         if intent != PresentationIntent::Synchronized
             || !focused
-            || self.occluded
+            || self.occluded()
             || self.ignore_window_state
             || self.suspended
         {
@@ -168,6 +179,7 @@ pub(crate) fn update_frame_pacing(
     mut runtime: ResMut<FramePacingRuntime>,
     presentation: Res<PresentModeRuntime>,
     settings: Res<client_state::RuntimeSettings>,
+    background: Option<Res<BackgroundFrameRate>>,
     environment: FramePacingEnvironment,
     windows: Query<(Entity, &Window), With<PrimaryWindow>>,
     mut occlusion: MessageReader<WindowOccluded>,
@@ -178,6 +190,11 @@ pub(crate) fn update_frame_pacing(
         if primary.is_some_and(|(entity, _)| entity == event.window) {
             runtime.occluded = event.occluded;
         }
+    }
+    // Resize events already keep this size current, so no window query is needed.
+    let minimized = primary.is_some_and(|(_, window)| window.physical_size().min_element() == 0);
+    if runtime.minimized != minimized {
+        runtime.minimized = minimized;
     }
     let focused = primary.is_none_or(|(_, window)| window.focused);
     if let Some(profiler) = &environment.profiler {
@@ -191,6 +208,7 @@ pub(crate) fn update_frame_pacing(
         presentation.limit(),
         environment.display.0.with_vrr_preference(video.vrr),
         focused,
+        FrameRate::unfocused(background.and_then(|limit| limit.0)),
         context,
     );
     if !runtime.measuring()

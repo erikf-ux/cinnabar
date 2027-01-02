@@ -41,6 +41,7 @@ pub struct CameraSettingsAuthority {
     view_tilt: Option<ViewTilt>,
     hand_motion: HandMotion,
     outlines_actors: bool, // A mod may currently outline drawn actors.
+    draw_limits: render_api::DrawLimits,
 }
 
 /// A mod's current-frame first-person hand presentation; the default is the native hand.
@@ -189,6 +190,7 @@ impl Default for CameraSettingsAuthority {
             view_tilt: None,
             hand_motion: HandMotion::default(),
             outlines_actors: false,
+            draw_limits: render_api::DrawLimits::NONE,
         }
     }
 }
@@ -484,6 +486,28 @@ impl CameraSettingsAuthority {
         self.outlines_actors
     }
 
+    /// Replaces what local mods leave out of the picture.
+    pub const fn set_draw_limits(&mut self, limits: render_api::DrawLimits) {
+        self.draw_limits = limits;
+    }
+
+    /// What local mods leave out of the picture.
+    #[must_use]
+    pub const fn draw_limits(&self) -> &render_api::DrawLimits {
+        &self.draw_limits
+    }
+
+    /// How far other players animate and draw: `usual` blocks or the player's own limit. Full
+    /// while any mod may outline actors, like [`Self::actor_distance`].
+    #[must_use]
+    pub fn player_distance(&self, usual: f32) -> f32 {
+        if self.outlines_actors {
+            usual
+        } else {
+            render_api::DrawLimits::distance(self.draw_limits.player_blocks, usual)
+        }
+    }
+
     /// How far non-player actors, paintings and effects drawn from them animate and draw.
     /// Mods can only outline actors that are drawn, so this is full while any mod may do so.
     /// Dropped items cannot be outlined and keep the player's choice in [`Self::feel`].
@@ -620,6 +644,20 @@ mod tests {
         );
         camera.set_outlines_actors(false);
         assert_eq!(camera.actor_distance(), settings.video.entity_distance);
+    }
+
+    /// A limit brings players nearer than usual, except while a mod may outline them.
+    #[test]
+    fn a_player_limit_only_shortens_the_distance_and_yields_to_outlines() {
+        let mut camera = CameraSettingsAuthority::default();
+        assert_eq!(camera.player_distance(192.0), 192.0);
+        camera.set_draw_limits(render_api::DrawLimits {
+            player_blocks: Some(48),
+            ..Default::default()
+        });
+        assert_eq!(camera.player_distance(192.0), 48.0);
+        camera.set_outlines_actors(true);
+        assert_eq!(camera.player_distance(192.0), 192.0);
     }
 
     /// The server's restrictions end with its session; the player's settings do not.

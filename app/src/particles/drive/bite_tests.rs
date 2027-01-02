@@ -66,6 +66,7 @@ fn feed_draws_crumbs(
         stream: &stream,
         mode: NetworkIdMode::Sequential,
         icons: Some(&icons),
+        break_particles: true,
     };
     [stream.local_player_runtime_id(), 42].map(|runtime_id| {
         let mut system = ParticleSystem::default();

@@ -215,6 +215,16 @@ impl MenuRuntime {
         self.set_option(id.index() as u16, value);
     }
 
+    /// The player's own value beneath a session override; `None` while nothing overrides it.
+    pub fn overridden_option(&self, id: SettingId) -> Option<i32> {
+        let options = &self.preferences.settings_options;
+        self.preferences
+            .session_overrides
+            .iter()
+            .find(|preference| preference.index() == id.index())
+            .map(|preference| options.preferred_value(*preference))
+    }
+
     /// Overrides a setting in memory; None restores the saved preference.
     pub fn set_session_option(&mut self, id: SettingId, value: Option<i32>) {
         let index = id.index();

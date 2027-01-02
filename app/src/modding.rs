@@ -508,6 +508,7 @@ fn configure_systems(app: &mut App, watching: bool) {
             .before(ClientFrameSet::UiPublication),
     );
     fullbright::configure(app);
+    performance::configure(app);
     local_terrain::configure(app);
     terrain_surfaces::configure(app);
     app.init_resource::<crate::item_use::ModItemUsePolicy>()
@@ -852,6 +853,7 @@ mod time_changer_tests;
 pub(super) mod fullbright;
 mod gameplay;
 mod input;
+mod performance;
 mod terrain_surfaces;
 use crate::interaction_override as interaction;
 pub(crate) mod inventory;
